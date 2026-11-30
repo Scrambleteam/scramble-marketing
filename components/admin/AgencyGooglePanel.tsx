@@ -47,6 +47,8 @@ export default function AgencyGooglePanel({
   onChange: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [adsTest, setAdsTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testing, setTesting] = useState(false);
   // Rendered only client-side (after the admin check), so reading the
   // OAuth result from the URL during the first render is safe.
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(readOAuthResult);
@@ -69,6 +71,15 @@ export default function AgencyGooglePanel({
       setMessage({ kind: "error", text: data.error || "Could not start the Google connection." });
       setBusy(false);
     }
+  };
+
+  const testDirectAds = async () => {
+    setTesting(true);
+    setAdsTest(null);
+    const res = await authFetch("/api/admin/google/test-ads", { method: "POST" });
+    const data = await res.json().catch(() => null);
+    setAdsTest(res.ok && data ? data : { ok: false, message: "The test couldn't run. Try again." });
+    setTesting(false);
   };
 
   const disconnect = async () => {
@@ -115,13 +126,23 @@ export default function AgencyGooglePanel({
           Google Ads is being read through Maton, a third-party service. Search Console and Analytics are read directly from Google.
         </p>
       )}
-      {status && status.ads.provider !== "maton" && (!status.ads.developerToken || !status.ads.managerAccount) && (
+      {status && status.ads.provider !== "maton" && !status.ads.managerAccount && (
         <p className="agency-panel-note">
-          Google Ads:{" "}
-          {!status.ads.developerToken
-            ? "set GOOGLE_ADS_DEVELOPER_TOKEN in Vercel before Ads accounts can be listed or reported on."
-            : "no manager account set (GOOGLE_ADS_LOGIN_CUSTOMER_ID), so only Ads accounts the agency email was added to directly will appear."}
+          Google Ads: no manager account set (GOOGLE_ADS_LOGIN_CUSTOMER_ID), so only Ads accounts the agency email was added to directly will appear.
         </p>
+      )}
+
+      {status?.connected && (
+        <div style={{ marginTop: 14 }}>
+          <button onClick={testDirectAds} disabled={testing} className="agency-btn-ghost" style={{ color: "#2d7fe0", borderColor: "rgba(45,127,224,0.3)" }}>
+            {testing ? "Testing…" : "Test direct Google Ads connection"}
+          </button>
+          {adsTest && (
+            <div className={adsTest.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>
+              {adsTest.message}
+            </div>
+          )}
+        </div>
       )}
 
       {message && (

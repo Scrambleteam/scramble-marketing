@@ -194,11 +194,10 @@ export async function listAnalyticsProperties(): Promise<PropertyOption[]> {
 }
 
 function adsHeaders(): Record<string, string> {
+  // Google's Cloud console now grants Ads API access per project, so a developer
+  // token is optional. It is sent only when one is set.
   const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN;
-  if (!developerToken) {
-    throw new AgencyGoogleError("not_configured", "GOOGLE_ADS_DEVELOPER_TOKEN is not set");
-  }
-  const headers: Record<string, string> = { "developer-token": developerToken };
+  const headers: Record<string, string> = developerToken ? { "developer-token": developerToken } : {};
   const loginCustomerId = process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, "");
   if (loginCustomerId) headers["login-customer-id"] = loginCustomerId;
   return headers;
@@ -237,6 +236,52 @@ async function adsJson<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new AgencyGoogleError("api_error", `Google Ads via Maton ${res.status}: ${describeGoogleError(body, res.statusText)}`);
   }
   return res.json() as Promise<T>;
+}
+
+export interface DirectAdsTest {
+  ok: boolean;
+  /** Human-readable result; never includes tokens */
+  message: string;
+  accessibleAccounts?: number;
+  clientAccounts?: number;
+}
+
+/**
+ * Calls the Google Ads API DIRECTLY (our own Cloud project and the agency
+ * Google sign-in), even while Maton is switched on, so we can confirm direct
+ * access works before turning Maton off. Read-only.
+ */
+export async function testDirectAds(): Promise<DirectAdsTest> {
+  try {
+    const headers = adsHeaders();
+    const base = `https://googleads.googleapis.com/${ADS_API_VERSION}`;
+    const accessible = await googleJson<{ resourceNames?: string[] }>(`${base}/customers:listAccessibleCustomers`, { method: "GET" }, headers);
+    const accessibleAccounts = accessible.resourceNames?.length ?? 0;
+
+    const managerId = process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, "");
+    if (!managerId) {
+      return { ok: true, accessibleAccounts, message: `Direct access works. The agency sign-in can see ${accessibleAccounts} Google Ads account(s). No manager account is set (GOOGLE_ADS_LOGIN_CUSTOMER_ID).` };
+    }
+    const rows = await googleJson<{ results?: unknown[] }>(
+      `${base}/customers/${managerId}/googleAds:search`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          query: "SELECT customer_client.id, customer_client.manager FROM customer_client WHERE customer_client.level <= 1",
+        }),
+      },
+      headers
+    );
+    const clientAccounts = rows.results?.length ?? 0;
+    return {
+      ok: true,
+      accessibleAccounts,
+      clientAccounts,
+      message: `Direct access works. The agency sign-in can see ${accessibleAccounts} account(s), and the manager account ${formatAdsId(managerId)} lists ${clientAccounts} account(s) under it.`,
+    };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Direct Google Ads call failed" };
+  }
 }
 
 async function adsSearch<T>(customerId: string, query: string): Promise<T[]> {
