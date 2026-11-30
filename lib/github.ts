@@ -71,6 +71,12 @@ export async function listHtmlFiles(repo: Repo, branch: string): Promise<string[
   return t.tree.filter((e) => e.type === "blob" && /\.html$/i.test(e.path) && !e.path.startsWith("node_modules/")).map((e) => e.path);
 }
 
+/** Paths of the files the builder is allowed to edit: .html and .css (never scripts or config) */
+export async function listEditableFiles(repo: Repo, branch: string): Promise<string[]> {
+  const t = await gh<{ tree: { path: string; type: string }[] }>(`/repos/${repo.full}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+  return t.tree.filter((e) => e.type === "blob" && /\.(html|css)$/i.test(e.path) && !e.path.startsWith("node_modules/")).map((e) => e.path);
+}
+
 export async function getFileText(repo: Repo, path: string, ref: string): Promise<{ text: string; sha: string }> {
   const f = await gh<{ content: string; sha: string; encoding: string }>(`/repos/${repo.full}/contents/${enc(path)}?ref=${encodeURIComponent(ref)}`);
   return { text: Buffer.from(f.content, "base64").toString("utf8"), sha: f.sha };

@@ -75,6 +75,17 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
   });
   if (items.length === 0) return { error: "There's nothing to apply in this result.", status: 400 };
 
+  // The same file can be reached at several addresses (/, /index.html, with or without www). Prefer the plain, www address.
+  const preference = (u: string) => {
+    try {
+      const x = new URL(u);
+      return (x.pathname.endsWith("index.html") ? 2 : 0) + (x.hostname.startsWith("www.") ? 0 : 1);
+    } catch {
+      return 9;
+    }
+  };
+  items.sort((a, b) => preference(a.pageUrl) - preference(b.pageUrl) || a.index - b.index);
+
   try {
     const branch = conn.github_branch || "main";
     const [files, base] = await Promise.all([listHtmlFiles(repo, branch), getBranch(repo, branch)]);
@@ -92,6 +103,10 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
       const path = pathForUrl(item.pageUrl, fileSet);
       if (!path) {
         skipped.push({ target: item.label, reason: "Couldn't find this page's file in the repository" });
+        continue;
+      }
+      if (run.task_type !== "alt_text" && applied.some((a) => a.path === path)) {
+        skipped.push({ target: item.label, reason: "Same page as another item (this file already has a change)" });
         continue;
       }
       if (!texts.has(path)) texts.set(path, await getFileText(repo, path, branch));
