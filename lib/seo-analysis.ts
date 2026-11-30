@@ -2,13 +2,14 @@
 // no network calls, so they are easy to test. Thresholds are starting points;
 // change them here as we learn what is useful.
 
-export type SeoKind = "near_page_one" | "low_ctr" | "declining" | "low_engagement";
+export type SeoKind = "near_page_one" | "low_ctr" | "declining" | "low_engagement" | "technical";
 
 export const SEO_KINDS: Record<SeoKind, { label: string; help: string }> = {
   near_page_one: { label: "Close to page one", help: "Ranking just off the first page, where a small improvement can bring real traffic." },
   low_ctr: { label: "Low click-through", help: "Ranking well but few people click, which usually means a weak title or description." },
   declining: { label: "Losing traffic", help: "Clicks have dropped sharply compared with the previous 28 days." },
   low_engagement: { label: "Low engagement", help: "Pages that get visits but where few visitors engage." },
+  technical: { label: "Website audit", help: "Problems found by crawling the website: broken links, missing titles and descriptions, indexing and sitemap issues." },
 };
 
 export const THRESHOLDS = {
