@@ -32,6 +32,7 @@ export async function verifySiteChanges(clientId: string): Promise<VerifySummary
   const summary: VerifySummary = { checked: 0, merged: 0, verified: 0, notLive: 0, closed: 0 };
   const prState = new Map<number, Awaited<ReturnType<typeof getPullRequest>>>();
   const livePages = new Map<string, cheerio.CheerioAPI | null>();
+  const liveRaw = new Map<string, string>();
 
   for (const c of changes ?? []) {
     summary.checked++;
@@ -63,11 +64,13 @@ export async function verifySiteChanges(clientId: string): Promise<VerifySummary
     if (!livePages.has(c.page_url)) {
       const res = await auditFetch(c.page_url, { timeoutMs: 10_000 });
       livePages.set(c.page_url, res.status === 200 && res.body ? cheerio.load(res.body) : null);
+      if (res.status === 200 && res.body) liveRaw.set(c.page_url, res.body);
     }
     const $ = livePages.get(c.page_url);
     let live = false;
     if ($) {
-      if (c.task_type === "meta_titles") live = $("head > title").first().text().replace(/\s+/g, " ").trim() === c.after_text.replace(/\s+/g, " ").trim();
+      if (c.task_type === "page_edit") live = (liveRaw.get(c.page_url) ?? "").includes(c.after_text.trim());
+      else if (c.task_type === "meta_titles") live = $("head > title").first().text().replace(/\s+/g, " ").trim() === c.after_text.replace(/\s+/g, " ").trim();
       else if (c.task_type === "meta_descriptions") {
         live = ($("meta").filter((_, el) => ($(el).attr("name") || "").toLowerCase() === "description").first().attr("content") || "").trim() === c.after_text.trim();
       } else live = $("img").filter((_, el) => ($(el).attr("alt") || "").trim() === c.after_text.trim()).length > 0;

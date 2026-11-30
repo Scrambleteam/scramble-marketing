@@ -27,7 +27,7 @@ interface Run {
     published_by: string | null;
     published_at: string | null;
     statuses: Record<string, number>;
-    items: { page_url: string; before: string | null; after: string; status: string }[];
+    items: { kind: string; page_url: string; before: string | null; after: string; status: string }[];
   } | null;
   created_at: string;
   task_type: TaskType;
@@ -276,10 +276,14 @@ function FinalApproval({
     if (!res.ok) return onError(data.error || "The agent couldn't revise this just now.");
     setRevisedNote(data.notes ?? []);
     setFeedback("");
+    const parts = [
+      data.wordingChanged > 0 ? `reworded ${data.wordingChanged} of ${data.wordingTotal}` : "",
+      data.pageEdits > 0 ? `made ${data.pageEdits} page edit${data.pageEdits === 1 ? "" : "s"}` : "",
+    ].filter(Boolean);
     onPublished(
-      data.changed > 0
-        ? `Revised ${data.changed} of ${data.total}. A new preview is being built: press Check status in a minute, look at it, then approve.`
-        : "The agent left everything unchanged. See its notes below."
+      parts.length
+        ? `The builder ${parts.join(" and ")}. A new preview is being built: press Check status in a minute, look at it, then approve.`
+        : "The builder didn't change anything. See its notes below."
     );
   };
   const live = !!(pr.statuses.verified || pr.statuses.merged || pr.statuses.not_live);
@@ -324,8 +328,18 @@ function FinalApproval({
         {pr.items.map((it, i) => (
           <li key={i}>
             <a href={it.page_url} target="_blank" rel="noopener noreferrer">{it.page_url}</a>
-            <p className="al-before">Now: {it.before || "(none)"}</p>
-            <p className="al-after">After: {it.after}</p>
+            {it.kind === "page_edit" ? (
+              <>
+                <p className="al-why">Page edit (from your feedback)</p>
+                <pre className="al-code al-before">{it.before}</pre>
+                <pre className="al-code al-after">{it.after}</pre>
+              </>
+            ) : (
+              <>
+                <p className="al-before">Now: {it.before || "(none)"}</p>
+                <p className="al-after">After: {it.after}</p>
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -344,12 +358,12 @@ function FinalApproval({
       {open && (
         <div className="al-feedback">
           <strong>Feedback for the builder</strong>
-          <p className="al-why">Not right yet? Say what to change and press Go. The agent revises these changes on the same copy, then you look at the new preview before approving.</p>
+          <p className="al-why">Spotted something in the preview? Say what to change, on these pages or any other page of the site, and press Go. The builder makes the changes on the same copy, then you look at the new preview before approving.</p>
           <textarea
             className="sc-input"
             rows={3}
             maxLength={2000}
-            placeholder="For example: too salesy, mention Wantage, keep the page titles shorter…"
+            placeholder="For example: on the About us page the owner is Adam Badger, not Adam Kirkland. Or: make the titles shorter…"
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
           />
@@ -540,6 +554,7 @@ const labStyles = `
   .al-feedback button { align-self: flex-start; }
   .al-notes { margin: 0; padding-left: 18px; font-size: 13px; color: #3a4a62; display: flex; flex-direction: column; gap: 4px; word-break: break-word; }
   .al-notes span { color: #8a97ab; }
+  .al-code { font-size: 12px; white-space: pre-wrap; word-break: break-word; background: rgba(122,178,255,0.08); border-radius: 8px; padding: 8px 10px; margin: 4px 0; font-family: ui-monospace, Menlo, monospace; max-height: 140px; overflow: auto; }
   .al-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .al-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); align-self: flex-start; }
   .al-note { flex: 1; min-width: 160px; padding: 7px 10px; font-size: 13px; }
