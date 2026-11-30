@@ -19,7 +19,7 @@ interface Suggestion {
   status_by: string | null;
 }
 
-const KIND_ORDER: SeoKind[] = ["near_page_one", "low_ctr", "declining", "low_engagement"];
+const KIND_ORDER: SeoKind[] = ["technical", "near_page_one", "low_ctr", "declining", "low_engagement"];
 const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** SEO suggestions for one client: run the analysis, then work through the list. */

@@ -28,10 +28,11 @@ import ActivityTimeline, { ACTIVITY_STYLES } from "@/components/admin/ActivityTi
 import ChangeLog, { CHANGE_LOG_STYLES } from "@/components/admin/ChangeLog";
 import SeoSuggestions, { SEO_STYLES } from "@/components/admin/SeoSuggestions";
 import ClientUpdates, { CLIENT_UPDATES_STYLES } from "@/components/admin/ClientUpdates";
+import SiteAudit, { SITE_AUDIT_STYLES } from "@/components/admin/SiteAudit";
 import { TEAM_PICKER_STYLES, useTeamMember } from "@/components/admin/TeamMemberPicker";
 import { SectionKey, sectionIsEmpty } from "@/lib/workspace";
 
-type Tab = "overview" | "connections" | "brief" | "strategy" | "seo" | "changes" | "clientview" | "activity";
+type Tab = "overview" | "connections" | "brief" | "strategy" | "seo" | "audit" | "changes" | "clientview" | "activity";
 type Metrics = Partial<Record<"search_console" | "analytics" | "ads" | "meta_ads", ServiceData>> & { headline?: Headline | null };
 
 export default function ClientWorkspacePage() {
@@ -111,6 +112,7 @@ function ClientWorkspace() {
       <style>{SERVICE_CARD_STYLES}</style>
       <style>{HEADLINE_STYLES}</style>
       <style>{CLIENT_UPDATES_STYLES}</style>
+      <style>{SITE_AUDIT_STYLES}</style>
       <style>{AGENCY_PANEL_STYLES}</style>
       <style>{PROPERTY_EDITOR_STYLES}</style>
       <style>{WORKSPACE_FORM_STYLES}</style>
@@ -159,6 +161,7 @@ function ClientWorkspace() {
             ["brief", "Brief"],
             ["strategy", "Strategy"],
             ["seo", "SEO"],
+            ["audit", "Audit"],
             ["changes", "Changes"],
             ["clientview", "Client view"],
             ["activity", "Activity"],
@@ -207,6 +210,10 @@ function ClientWorkspace() {
       ) : tab === "seo" ? (
         <div className="ws-section">
           <SeoSuggestions clientId={client.id} member={team.member} onMemberChange={team.setMember} />
+        </div>
+      ) : tab === "audit" ? (
+        <div className="ws-section">
+          <SiteAudit clientId={client.id} member={team.member} onMemberChange={team.setMember} />
         </div>
       ) : tab === "clientview" ? (
         <div className="ws-section">
