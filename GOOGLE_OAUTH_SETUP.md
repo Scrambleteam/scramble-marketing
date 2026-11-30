@@ -140,7 +140,7 @@ When you need to pull Search Console / Analytics / Ads data:
 
 1. Query Supabase for the client's `google_oauth_connections` row
 2. Check if token is expired; if so, use `refresh_token` to get a new one
-3. Use the `access_token` to call Google APIs directly (bypassing Maton for client data)
+3. Use the `access_token` to call Google APIs directly
 
 Example:
 ```typescript
