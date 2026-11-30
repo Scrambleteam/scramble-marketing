@@ -203,39 +203,10 @@ function adsHeaders(): Record<string, string> {
   return headers;
 }
 
-// Google Ads can be reached two ways:
-//  - "google": direct, with our own Google sign-in and developer token (default)
-//  - "maton":  through the Maton gateway (a third-party service), used only
-//              when MATON_API_KEY is set. Maton holds the Google Ads sign-in.
-// Search Console and Analytics always go direct to Google.
-const MATON_ADS_API_VERSION = process.env.MATON_ADS_API_VERSION || "v24";
-
-export function adsProvider(): "maton" | "google" {
-  return process.env.MATON_API_KEY ? "maton" : "google";
-}
-
+// Google Ads is called directly (our own Cloud project and the agency Google
+// sign-in). Search Console and Analytics are called directly too.
 async function adsJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const key = process.env.MATON_API_KEY;
-  if (!key) {
-    return googleJson<T>(`https://googleads.googleapis.com/${ADS_API_VERSION}${path}`, init, adsHeaders());
-  }
-
-  const headers: Record<string, string> = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
-  const loginCustomerId = process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, "");
-  if (loginCustomerId) headers["login-customer-id"] = loginCustomerId;
-  if (process.env.MATON_CONNECTION_ID) headers["Maton-Connection"] = process.env.MATON_CONNECTION_ID;
-
-  const res = await fetch(`https://api.maton.ai/google-ads/${MATON_ADS_API_VERSION}${path}`, {
-    ...init,
-    headers,
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new AgencyGoogleError("api_error", `Google Ads via Maton ${res.status}: ${describeGoogleError(body, res.statusText)}`);
-  }
-  return res.json() as Promise<T>;
+  return googleJson<T>(`https://googleads.googleapis.com/${ADS_API_VERSION}${path}`, init, adsHeaders());
 }
 
 export interface DirectAdsTest {
@@ -247,9 +218,8 @@ export interface DirectAdsTest {
 }
 
 /**
- * Calls the Google Ads API DIRECTLY (our own Cloud project and the agency
- * Google sign-in), even while Maton is switched on, so we can confirm direct
- * access works before turning Maton off. Read-only.
+ * Checks the Google Ads API can be reached: lists the accounts the agency
+ * Google sign-in can see and the accounts under the manager account. Read-only.
  */
 export async function testDirectAds(): Promise<DirectAdsTest> {
   try {

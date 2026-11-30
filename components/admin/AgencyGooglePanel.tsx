@@ -9,7 +9,7 @@ export interface AgencyStatus {
   email: string | null;
   connectedBy: string | null;
   updatedAt: string | null;
-  ads: { provider?: "google" | "maton"; developerToken: boolean; managerAccount: boolean };
+  ads: { developerToken: boolean; managerAccount: boolean };
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -121,12 +121,7 @@ export default function AgencyGooglePanel({
         </div>
       </div>
 
-      {status?.ads.provider === "maton" && (
-        <p className="agency-panel-note">
-          Google Ads is being read through Maton, a third-party service. Search Console and Analytics are read directly from Google.
-        </p>
-      )}
-      {status && status.ads.provider !== "maton" && !status.ads.managerAccount && (
+      {status && !status.ads.managerAccount && (
         <p className="agency-panel-note">
           Google Ads: no manager account set (GOOGLE_ADS_LOGIN_CUSTOMER_ID), so only Ads accounts the agency email was added to directly will appear.
         </p>
@@ -135,7 +130,7 @@ export default function AgencyGooglePanel({
       {status?.connected && (
         <div style={{ marginTop: 14 }}>
           <button onClick={testDirectAds} disabled={testing} className="agency-btn-ghost" style={{ color: "#2d7fe0", borderColor: "rgba(45,127,224,0.3)" }}>
-            {testing ? "Testing…" : "Test direct Google Ads connection"}
+            {testing ? "Testing…" : "Test Google Ads connection"}
           </button>
           {adsTest && (
             <div className={adsTest.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>
