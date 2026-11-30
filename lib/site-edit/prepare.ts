@@ -128,7 +128,7 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
       ...rows,
       ...(skipped.length ? ["", "**Not changed:**", ...skipped.map((s) => `- ${s.target}: ${s.reason}`)] : []),
       "",
-      "Review the Vercel preview below. **Merging this pull request publishes the change.** Closing it discards it.",
+      "Review the Vercel preview below. You can approve and publish it from the Scramble Agent lab, or merge it here. **Merging publishes the change.** Closing it discards it.",
     ].join("\n");
     const pr = await createPullRequest(repo, { title: `SEO: ${TASK_TITLE[run.task_type] ?? "update"} (Scramble agent)`, head: branchName, base: branch, body });
 

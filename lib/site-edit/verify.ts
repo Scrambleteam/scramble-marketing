@@ -7,7 +7,7 @@
 import * as cheerio from "cheerio";
 import { createAdminSupabaseClient } from "../supabase";
 import { auditFetch } from "../site-audit/fetch";
-import { getPullRequest, parseRepo } from "../github";
+import { findPreview, getPullRequest, parseRepo } from "../github";
 
 export interface VerifySummary {
   checked: number;
@@ -39,6 +39,19 @@ export async function verifySiteChanges(clientId: string): Promise<VerifySummary
     const pr = prState.get(c.pr_number)!;
 
     if (!pr.merged) {
+      if (pr.state === "open") {
+        // Look for the preview of this change (a copy of the live site with it applied)
+        const preview = await findPreview(repo, c.pr_number, pr.headSha);
+        await supabase
+          .from("site_changes")
+          .update({
+            preview_url: preview.url,
+            preview_sha: preview.ready ? pr.headSha : null,
+            preview_checked_at: new Date().toISOString(),
+            status_detail: preview.ready ? "Preview ready" : preview.url ? "Preview is still being built" : "No preview found yet",
+          })
+          .eq("id", c.id);
+      }
       if (pr.state === "closed") {
         await supabase.from("site_changes").update({ status: "closed", status_detail: "Closed without merging" }).eq("id", c.id);
         summary.closed++;

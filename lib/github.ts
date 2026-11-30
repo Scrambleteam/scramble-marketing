@@ -93,6 +93,47 @@ export async function createPullRequest(repo: Repo, opts: { title: string; head:
 }
 
 export async function getPullRequest(repo: Repo, number: number) {
-  const pr = await gh<{ state: string; merged: boolean; merged_at: string | null }>(`/repos/${repo.full}/pulls/${number}`);
-  return { state: pr.state, merged: pr.merged, mergedAt: pr.merged_at };
+  const pr = await gh<{ state: string; merged: boolean; merged_at: string | null; head: { sha: string } }>(`/repos/${repo.full}/pulls/${number}`);
+  return { state: pr.state, merged: pr.merged, mergedAt: pr.merged_at, headSha: pr.head.sha };
+}
+
+const PREVIEW_HOST = /^https:\/\/[a-z0-9.-]+\.vercel\.app(\/[^\s)"'|<>]*)?$/i;
+
+/**
+ * Finds the Vercel preview of a pull request: a copy of the live site with the
+ * change on it. Looks at GitHub's deployment records for the commit first, then
+ * at Vercel's comment on the pull request. Only vercel.app addresses are accepted.
+ */
+export async function findPreview(repo: Repo, prNumber: number, headSha: string): Promise<{ url: string | null; ready: boolean }> {
+  try {
+    const deployments = await gh<{ id: number; environment: string }[]>(`/repos/${repo.full}/deployments?sha=${encodeURIComponent(headSha)}&per_page=10`);
+    for (const d of deployments) {
+      if (/production/i.test(d.environment) && !/preview/i.test(d.environment)) continue;
+      const statuses = await gh<{ state: string; environment_url?: string; target_url?: string }[]>(`/repos/${repo.full}/deployments/${d.id}/statuses?per_page=5`);
+      const latest = statuses[0];
+      const url = latest?.environment_url || latest?.target_url || null;
+      if (url && PREVIEW_HOST.test(url)) return { url, ready: latest.state === "success" };
+    }
+  } catch {
+    // the token may not be allowed to read deployments; fall back to the pull request comment
+  }
+  try {
+    const comments = await gh<{ user?: { login?: string }; body?: string }[]>(`/repos/${repo.full}/issues/${prNumber}/comments?per_page=30`);
+    for (const c of [...comments].reverse()) {
+      if (!/vercel/i.test(c.user?.login || "")) continue;
+      const url = (c.body || "").match(/https:\/\/[a-z0-9.-]+\.vercel\.app[^\s)"'|<>]*/i)?.[0];
+      if (url && PREVIEW_HOST.test(url)) return { url, ready: /ready/i.test(c.body || "") };
+    }
+  } catch {
+    // no preview found
+  }
+  return { url: null, ready: false };
+}
+
+/** Merges a pull request, but only if it still points at the commit that was previewed */
+export async function mergePullRequest(repo: Repo, number: number, expectedSha: string, title: string) {
+  await gh(`/repos/${repo.full}/pulls/${number}/merge`, {
+    method: "PUT",
+    body: JSON.stringify({ merge_method: "squash", sha: expectedSha, commit_title: title }),
+  });
 }

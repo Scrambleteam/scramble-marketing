@@ -32,7 +32,14 @@ create table if not exists site_changes (
     check (status in ('pr_open', 'merged', 'closed', 'verified', 'not_live')),
   status_detail text,
 
+  -- The preview: a copy of the live site with this change on it, built by Vercel
+  preview_url text,
+  preview_sha text,
+  preview_checked_at timestamp with time zone,
+
   created_by text,
+  published_by text,
+  published_at timestamp with time zone,
   merged_at timestamp with time zone,
   verified_at timestamp with time zone
 );

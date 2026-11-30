@@ -18,7 +18,17 @@ type Verdict = "approved" | "approved_edited" | "rejected";
 interface Run {
   id: string;
   scramble_user_id: string;
-  pull_request: { pr_url: string; pr_number: number; statuses: Record<string, number> } | null;
+  pull_request: {
+    pr_url: string;
+    pr_number: number;
+    preview_url: string | null;
+    preview_ready: boolean;
+    status_detail: string | null;
+    published_by: string | null;
+    published_at: string | null;
+    statuses: Record<string, number>;
+    items: { page_url: string; before: string | null; after: string; status: string }[];
+  } | null;
   created_at: string;
   task_type: TaskType;
   model: string;
@@ -228,6 +238,89 @@ function AgentLab() {
   );
 }
 
+function FinalApproval({
+  run,
+  pr,
+  member,
+  busy,
+  onCheck,
+  onPublished,
+  onError,
+}: {
+  run: Run;
+  pr: NonNullable<Run["pull_request"]>;
+  member: string | null;
+  busy: boolean;
+  onCheck: () => void;
+  onPublished: (text: string) => void;
+  onError: (text: string) => void;
+}) {
+  const [publishing, setPublishing] = useState(false);
+  const open = !!pr.statuses.pr_open;
+  const live = !!(pr.statuses.verified || pr.statuses.merged || pr.statuses.not_live);
+
+  const publish = async () => {
+    if (!member) return onError("Choose who you are at the top of the page first.");
+    if (!confirm(`Publish ${pr.items.length} change${pr.items.length === 1 ? "" : "s"} to the LIVE website now?\n\nYou should have looked at the preview first.`)) return;
+    setPublishing(true);
+    const res = await authFetch(`/api/admin/clients/${run.scramble_user_id}/site-changes/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member, pr_number: pr.pr_number }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setPublishing(false);
+    if (!res.ok) return onError(data.error || "Couldn't publish.");
+    onPublished("Published to the live site. Press Check status in a minute to confirm the change is showing.");
+  };
+
+  return (
+    <div className="al-apply">
+      <strong>Final approval · change #{pr.pr_number}</strong>
+      <ol className="al-stages">
+        <li className="done">Change prepared on a copy of the site (not live)</li>
+        <li className={pr.preview_ready ? "done" : ""}>
+          Preview of the site with the change:{" "}
+          {pr.preview_url ? (
+            <>
+              <a href={pr.preview_url} target="_blank" rel="noopener noreferrer">Open the preview</a>
+              {!pr.preview_ready && " (still being built; press Check status)"}
+            </>
+          ) : (
+            "not found yet. Press Check status in a minute."
+          )}
+        </li>
+        <li className={live ? "done" : ""}>
+          {live ? `Approved and published${pr.published_by ? ` by ${pr.published_by}` : ""}` : "Your approval to publish it live"}
+        </li>
+      </ol>
+
+      <ul className="al-diff">
+        {pr.items.map((it, i) => (
+          <li key={i}>
+            <a href={it.page_url} target="_blank" rel="noopener noreferrer">{it.page_url}</a>
+            <p className="al-before">Now: {it.before || "(none)"}</p>
+            <p className="al-after">After: {it.after}</p>
+          </li>
+        ))}
+      </ul>
+
+      <div className="al-row">
+        <a href={pr.pr_url} target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        <button className="agency-btn-ghost al-neutral" onClick={onCheck} disabled={busy}>{busy ? "Checking…" : "Check status"}</button>
+        {open && (
+          <button className="agency-btn-primary" onClick={publish} disabled={publishing || !pr.preview_ready}>
+            {publishing ? "Publishing…" : "Approve and publish"}
+          </button>
+        )}
+      </div>
+      {open && !pr.preview_ready && <p className="al-why">You can publish once the preview is ready and you have looked at it.</p>}
+      {pr.status_detail && !live && <p className="al-why">{pr.status_detail}</p>}
+      {live && <p className="al-why">{Object.entries(pr.statuses).map(([s, n]) => `${n} ${s.replace("_", " ")}`).join(" · ")}</p>}
+    </div>
+  );
+}
+
 const TEXT_KEY: Record<TaskType, string> = { meta_titles: "proposed_title", meta_descriptions: "proposed_description", alt_text: "proposed_alt" };
 
 function RunCard({
@@ -262,7 +355,7 @@ function RunCard({
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setMsg({ ok: false, text: data.error || "Couldn't open the pull request." });
-    setMsg({ ok: true, text: `Pull request opened with ${data.applied} change${data.applied === 1 ? "" : "s"}.${data.skipped?.length ? ` ${data.skipped.length} skipped: ${data.skipped.map((s: { target: string; reason: string }) => `${s.target} (${s.reason})`).join("; ")}.` : ""}` });
+    setMsg({ ok: true, text: `Change prepared with ${data.applied} change${data.applied === 1 ? "" : "s"}.${data.skipped?.length ? ` ${data.skipped.length} skipped: ${data.skipped.map((s: { target: string; reason: string }) => `${s.target} (${s.reason})`).join("; ")}.` : ""}` });
     onChanged();
   };
 
@@ -328,26 +421,19 @@ function RunCard({
       {run.status === "done" && approved && canApply && !run.pull_request && (
         <div className="al-apply">
           <strong>Apply to the website</strong>
-          <p className="al-why">Opens a pull request with these changes. Nothing goes live until you merge it. Change any wording first if you like.</p>
+          <p className="al-why">Prepares these changes on a copy of the live site. Nothing goes live until you look at the preview and approve it. Change any wording first if you like.</p>
           {items.map((it, i) => (
             <label key={i} className="al-edit">
               <span>{run.task_type === "alt_text" ? it.image_url : it.url}</span>
               <textarea className="sc-input" rows={2} defaultValue={it[TEXT_KEY[run.task_type]]} onChange={(e) => setEdits((d) => ({ ...d, [String(i)]: e.target.value }))} />
             </label>
           ))}
-          <button className="agency-btn-primary" onClick={openPr} disabled={busy}>{busy ? "Opening…" : "Open pull request"}</button>
+          <button className="agency-btn-primary" onClick={openPr} disabled={busy}>{busy ? "Preparing…" : "Prepare change"}</button>
         </div>
       )}
 
       {run.pull_request && (
-        <div className="al-apply">
-          <strong>Pull request #{run.pull_request.pr_number}</strong>{" "}
-          <a href={run.pull_request.pr_url} target="_blank" rel="noopener noreferrer">Open on GitHub</a>
-          <p className="al-why">
-            {Object.entries(run.pull_request.statuses).map(([s, n]) => `${n} ${s.replace("_", " ")}`).join(" · ")}
-          </p>
-          <button className="agency-btn-ghost al-neutral" onClick={check} disabled={busy}>{busy ? "Checking…" : "Check status"}</button>
-        </div>
+        <FinalApproval run={run} pr={run.pull_request} member={member} busy={busy} onCheck={check} onPublished={(text) => { setMsg({ ok: true, text }); onChanged(); }} onError={(text) => setMsg({ ok: false, text })} />
       )}
       {msg && <div className={msg.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>{msg.text}</div>}
 
@@ -398,6 +484,13 @@ const labStyles = `
   .al-apply a { color: #2d7fe0; font-weight: 600; }
   .al-edit { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8a97ab; word-break: break-all; }
   .al-edit textarea { font-size: 14px; color: #16243a; }
+  .al-stages { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #8a97ab; }
+  .al-stages li.done { color: #1a8a4f; font-weight: 600; }
+  .al-diff { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .al-diff li { font-size: 13px; word-break: break-word; border-top: 1px solid rgba(122,178,255,0.2); padding-top: 8px; }
+  .al-before { margin: 2px 0; color: #8a97ab; }
+  .al-after { margin: 2px 0; color: #16243a; font-weight: 600; }
+  .al-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .al-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); align-self: flex-start; }
   .al-note { flex: 1; min-width: 160px; padding: 7px 10px; font-size: 13px; }
 `;
