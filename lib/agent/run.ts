@@ -32,7 +32,7 @@ export interface AgentRunRow {
   id: string;
   created_at: string;
   scramble_user_id: string;
-  task_type: TaskType;
+  task_type: TaskType | "suggestion_fix";
   model: string;
   prompt_version: string;
   status: "running" | "done" | "failed";
@@ -47,6 +47,7 @@ export interface AgentRunRow {
   verdict: "approved" | "approved_edited" | "rejected" | null;
   verdict_by: string | null;
   verdict_note: string | null;
+  suggestion_id?: string | null;
 }
 
 export async function runAgentTask(
