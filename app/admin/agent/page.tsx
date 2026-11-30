@@ -17,6 +17,8 @@ type Verdict = "approved" | "approved_edited" | "rejected";
 
 interface Run {
   id: string;
+  scramble_user_id: string;
+  pull_request: { pr_url: string; pr_number: number; statuses: Record<string, number> } | null;
   created_at: string;
   task_type: TaskType;
   model: string;
@@ -65,6 +67,8 @@ function AgentLab() {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [board, setBoard] = useState<Score[]>([]);
   const [clients, setClients] = useState<ClientLite[]>([]);
+  // Clients whose website is connected to GitHub, so approved results can become pull requests
+  const [connected, setConnected] = useState<Set<string>>(new Set());
   const [client, setClient] = useState("");
   const [task, setTask] = useState<TaskType>("meta_titles");
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
@@ -90,6 +94,12 @@ function AgentLab() {
     authFetch("/api/admin/clients-lite")
       .then((r) => (r.ok ? r.json() : { clients: [] }))
       .then((d) => setClients(d.clients))
+      .catch(() => {});
+    authFetch("/api/admin/site-connections")
+      .then((r) => (r.ok ? r.json() : { byClient: {} }))
+      .then((d: { byClient: Record<string, { mode: string }> }) =>
+        setConnected(new Set(Object.entries(d.byClient).filter(([, v]) => v.mode === "connected").map(([k]) => k)))
+      )
       .catch(() => {});
   }, []);
 
@@ -210,7 +220,7 @@ function AgentLab() {
       ) : (
         <ul className="al-list">
           {runs.map((r) => (
-            <RunCard key={r.id} run={r} onGrade={grade} />
+            <RunCard key={r.id} run={r} onGrade={grade} canApply={connected.has(r.scramble_user_id)} member={member} onChanged={load} />
           ))}
         </ul>
       )}
@@ -218,9 +228,54 @@ function AgentLab() {
   );
 }
 
-function RunCard({ run, onGrade }: { run: Run; onGrade: (id: string, v: Verdict | null, note?: string) => void }) {
+const TEXT_KEY: Record<TaskType, string> = { meta_titles: "proposed_title", meta_descriptions: "proposed_description", alt_text: "proposed_alt" };
+
+function RunCard({
+  run,
+  onGrade,
+  canApply,
+  member,
+  onChanged,
+}: {
+  run: Run;
+  onGrade: (id: string, v: Verdict | null, note?: string) => void;
+  canApply: boolean;
+  member: string | null;
+  onChanged: () => void;
+}) {
   const [note, setNote] = useState(run.verdict_note ?? "");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const items = run.output?.items ?? [];
+  const approved = run.verdict === "approved" || run.verdict === "approved_edited";
+
+  const openPr = async () => {
+    if (!member) return setMsg({ ok: false, text: "Choose who you are at the top of the page first." });
+    setBusy(true);
+    setMsg(null);
+    const res = await authFetch(`/api/admin/agent/runs/${run.id}/prepare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member, edits }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: data.error || "Couldn't open the pull request." });
+    setMsg({ ok: true, text: `Pull request opened with ${data.applied} change${data.applied === 1 ? "" : "s"}.${data.skipped?.length ? ` ${data.skipped.length} skipped: ${data.skipped.map((s: { target: string; reason: string }) => `${s.target} (${s.reason})`).join("; ")}.` : ""}` });
+    onChanged();
+  };
+
+  const check = async () => {
+    setBusy(true);
+    setMsg(null);
+    const res = await authFetch(`/api/admin/clients/${run.scramble_user_id}/site-changes`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: data.error || "Couldn't check." });
+    setMsg({ ok: true, text: `Checked: ${data.merged} merged, ${data.verified} live and verified, ${data.notLive} not live yet, ${data.closed} closed.` });
+    onChanged();
+  };
 
   return (
     <li className="al-card">
@@ -270,6 +325,32 @@ function RunCard({ run, onGrade }: { run: Run; onGrade: (id: string, v: Verdict 
         </ul>
       )}
 
+      {run.status === "done" && approved && canApply && !run.pull_request && (
+        <div className="al-apply">
+          <strong>Apply to the website</strong>
+          <p className="al-why">Opens a pull request with these changes. Nothing goes live until you merge it. Change any wording first if you like.</p>
+          {items.map((it, i) => (
+            <label key={i} className="al-edit">
+              <span>{run.task_type === "alt_text" ? it.image_url : it.url}</span>
+              <textarea className="sc-input" rows={2} defaultValue={it[TEXT_KEY[run.task_type]]} onChange={(e) => setEdits((d) => ({ ...d, [String(i)]: e.target.value }))} />
+            </label>
+          ))}
+          <button className="agency-btn-primary" onClick={openPr} disabled={busy}>{busy ? "Opening…" : "Open pull request"}</button>
+        </div>
+      )}
+
+      {run.pull_request && (
+        <div className="al-apply">
+          <strong>Pull request #{run.pull_request.pr_number}</strong>{" "}
+          <a href={run.pull_request.pr_url} target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+          <p className="al-why">
+            {Object.entries(run.pull_request.statuses).map(([s, n]) => `${n} ${s.replace("_", " ")}`).join(" · ")}
+          </p>
+          <button className="agency-btn-ghost al-neutral" onClick={check} disabled={busy}>{busy ? "Checking…" : "Check status"}</button>
+        </div>
+      )}
+      {msg && <div className={msg.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>{msg.text}</div>}
+
       {run.status === "done" && (
         <div className="al-grade">
           <span>Your verdict:</span>
@@ -313,5 +394,10 @@ const labStyles = `
   .al-vbtn.approved.on { background: #1a8a4f; border-color: #1a8a4f; color: white; }
   .al-vbtn.approved_edited.on { background: #b87500; border-color: #b87500; color: white; }
   .al-vbtn.rejected.on { background: #c0392b; border-color: #c0392b; color: white; }
+  .al-apply { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(74,158,255,0.06); border: 1px solid rgba(122,178,255,0.2); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #16243a; }
+  .al-apply a { color: #2d7fe0; font-weight: 600; }
+  .al-edit { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8a97ab; word-break: break-all; }
+  .al-edit textarea { font-size: 14px; color: #16243a; }
+  .al-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); align-self: flex-start; }
   .al-note { flex: 1; min-width: 160px; padding: 7px 10px; font-size: 13px; }
 `;

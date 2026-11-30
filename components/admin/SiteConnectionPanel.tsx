@@ -25,6 +25,9 @@ export default function SiteConnectionPanel({
   const [mode, setMode] = useState<ConnectionMode>("not_set_up");
   const [url, setUrl] = useState("");
   const [notes, setNotes] = useState("");
+  const [repo, setRepo] = useState("");
+  const [branch, setBranch] = useState("main");
+  const [testing, setTesting] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [detecting, setDetecting] = useState(false);
@@ -41,12 +44,15 @@ export default function SiteConnectionPanel({
         setMode(d.connection.mode);
         setUrl(d.connection.site_url ?? d.defaultUrl ?? "");
         setNotes(d.connection.notes ?? "");
+        setRepo(d.connection.github_repo ?? "");
+        setBranch(d.connection.github_branch || "main");
         setAgencyEmail(d.agencyEmail);
       })
       .catch(() => setLoadError(true));
   }, [clientId]);
 
-  const dirty = !!conn && (platform !== conn.platform || mode !== conn.mode || (url || "") !== (conn.site_url ?? "") || (notes || "") !== (conn.notes ?? ""));
+  const dirtyRepo = !!conn && ((repo || "") !== (conn.github_repo ?? "") || (branch || "main") !== (conn.github_branch || "main"));
+  const dirty = !!conn && (platform !== conn.platform || mode !== conn.mode || (url || "") !== (conn.site_url ?? "") || (notes || "") !== (conn.notes ?? "") || (repo || "") !== (conn.github_repo ?? "") || (branch || "main") !== (conn.github_branch || "main"));
 
   const detect = async () => {
     setDetecting(true);
@@ -73,13 +79,25 @@ export default function SiteConnectionPanel({
     const res = await authFetch(`/api/admin/clients/${clientId}/site-connection`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ by: member, platform, mode, site_url: url, notes }),
+      body: JSON.stringify({ by: member, platform, mode, site_url: url, notes, github_repo: repo, github_branch: branch }),
     });
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) return setError(data.error || "Couldn't save.");
     setConn(data.connection);
     setMessage("Saved.");
+  };
+
+  const testGithub = async () => {
+    setTesting(true);
+    setError("");
+    setMessage("");
+    const res = await authFetch(`/api/admin/clients/${clientId}/site-connection/github-test`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setTesting(false);
+    if (!res.ok) return setError(data.error || "The test couldn't run.");
+    setConn((c) => (c ? { ...c, github_status: data.ok ? "ok" : "failed", github_detail: data.message, github_checked_at: new Date().toISOString() } : c));
+    (data.ok ? setMessage : setError)(data.message);
   };
 
   const instructions = accessInstructions(platform, agencyEmail || "helloscrambleteam@gmail.com");
@@ -118,11 +136,37 @@ export default function SiteConnectionPanel({
           <span>Our access</span>
           <select className="sc-input" value={mode} onChange={(e) => setMode(e.target.value as ConnectionMode)}>
             {(["not_set_up", "manual"] as ConnectionMode[]).map((m) => <option key={m} value={m}>{MODES[m].label}</option>)}
-            <option value="connected" disabled>Connected (coming soon)</option>
+            <option value="connected" disabled={conn.github_status !== "ok" || dirtyRepo}>
+              {conn.github_status === "ok" && !dirtyRepo ? "Connected (GitHub)" : "Connected (test GitHub first)"}
+            </option>
           </select>
         </label>
       </div>
       <p className="scp-hint">{MODES[mode].help}</p>
+
+      {(platform === "scramble_hosted" || platform === "custom" || conn.github_repo) && (
+        <div className="scp-gh">
+          <strong>GitHub (for sites we build and host)</strong>
+          <div className="scp-grid">
+            <label className="scp-field">
+              <span>Repository (owner/name)</span>
+              <input className="sc-input" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Scrambleteam/only-vans-website" />
+            </label>
+            <label className="scp-field">
+              <span>Branch that goes live</span>
+              <input className="sc-input" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" />
+            </label>
+          </div>
+          <div className="scp-actions">
+            <button className="agency-btn-ghost scp-neutral" onClick={testGithub} disabled={testing || dirtyRepo || !repo.trim()}>{testing ? "Testing…" : "Test GitHub connection"}</button>
+            {dirtyRepo && <span className="scp-meta">Save first, then test</span>}
+            {!dirtyRepo && conn.github_status !== "untested" && (
+              <span className={conn.github_status === "ok" ? "scp-ok" : "scp-bad"}>{conn.github_status === "ok" ? "✓ Tested" : "Test failed"}</span>
+            )}
+          </div>
+          {conn.github_detail && !dirtyRepo && <p className="scp-hint">{conn.github_detail}</p>}
+        </div>
+      )}
 
       <label className="scp-field">
         <span>Notes (who looks after the site, how to reach them)</span>
@@ -156,6 +200,9 @@ export const SITE_CONNECTION_STYLES = `
   .scp-hint { font-size: 13px; color: #8a97ab; margin: -4px 0 0; }
   .scp-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .scp-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); }
+  .scp-gh { border: 1px solid rgba(122,178,255,0.2); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #16243a; }
+  .scp-ok { font-size: 13px; font-weight: 700; color: #1a8a4f; }
+  .scp-bad { font-size: 13px; font-weight: 700; color: #c0392b; }
   .scp-meta { font-size: 12px; color: #8a97ab; }
   .scp-instr { border-top: 1px solid rgba(122,178,255,0.15); padding-top: 12px; }
   .scp-instr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; color: #16243a; }

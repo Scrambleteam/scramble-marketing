@@ -19,7 +19,7 @@ export const PLATFORMS: Record<Platform, string> = {
 export const MODES: Record<ConnectionMode, { label: string; help: string }> = {
   not_set_up: { label: "Not set up", help: "We can look at the site but have no way to change it. The agent can only suggest." },
   manual: { label: "Manual access", help: "We have our own login on the site. The agent prepares the work and the team applies it." },
-  connected: { label: "Connected", help: "A connector lets the agent apply changes you approve. Not available yet." },
+  connected: { label: "Connected", help: "GitHub is connected: the agent can open pull requests with changes you approve. You merge them to publish." },
 };
 
 export interface SiteConnection {
@@ -31,6 +31,11 @@ export interface SiteConnection {
   detected_at: string | null;
   updated_at: string | null;
   updated_by: string | null;
+  github_repo: string | null;
+  github_branch: string;
+  github_status: "untested" | "ok" | "failed";
+  github_checked_at: string | null;
+  github_detail: string | null;
 }
 
 /** What to ask the client to do, so Scramble gets its own limited login */

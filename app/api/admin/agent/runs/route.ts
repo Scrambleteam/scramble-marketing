@@ -45,7 +45,26 @@ export async function GET(request: NextRequest) {
     board.set(key, b);
   }
 
-  return NextResponse.json({ configured: agentConfigured(), runs: runs ?? [], scoreboard: [...board.values()] });
+  // The pull requests prepared from each run (if any)
+  const ids = (runs ?? []).map((r) => r.id as string);
+  type ChangeRow = { agent_run_id: string; pr_url: string; pr_number: number; status: string };
+  let changes: ChangeRow[] = [];
+  if (ids.length) {
+    const { data } = await supabase.from("site_changes").select("agent_run_id, pr_url, pr_number, status").in("agent_run_id", ids);
+    changes = (data ?? []) as ChangeRow[];
+  }
+  const byRun = new Map<string, { pr_url: string; pr_number: number; statuses: Record<string, number> }>();
+  for (const c of changes) {
+    const e = byRun.get(c.agent_run_id) ?? { pr_url: c.pr_url, pr_number: c.pr_number, statuses: {} };
+    e.statuses[c.status] = (e.statuses[c.status] ?? 0) + 1;
+    byRun.set(c.agent_run_id, e);
+  }
+
+  return NextResponse.json({
+    configured: agentConfigured(),
+    runs: (runs ?? []).map((r) => ({ ...r, pull_request: byRun.get(r.id) ?? null })),
+    scoreboard: [...board.values()],
+  });
 }
 
 /**
