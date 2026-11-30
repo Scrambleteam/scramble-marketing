@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { authFetch } from "@/lib/api-client";
 import { SEO_KINDS, SeoKind } from "@/lib/seo-analysis";
 import { TEAM_MEMBERS } from "@/lib/workspace";
@@ -52,7 +53,9 @@ export default function InboxPage() {
 }
 
 function Inbox() {
+  const router = useRouter();
   const { member, setMember } = useTeamMember();
+  const [sending, setSending] = useState<string | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState("");
@@ -96,6 +99,23 @@ function Inbox() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return setError(data.error || "Couldn't update.");
     setItems((list) => (list || []).map((x) => (x.id === id ? { ...x, ...data.suggestion } : x)));
+  };
+
+  // Sends an audit finding to the agent. It works for up to a minute, then we open the Agent lab to see its proposal.
+  const sendToAgent = async (id: string) => {
+    if (!member) return setError("Choose who you are first.");
+    setSending(id);
+    setError("");
+    const res = await authFetch("/api/admin/agent/from-suggestion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member, suggestion_id: id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSending(null);
+    if (!res.ok) return setError(data.error || "The agent couldn't take this on. It may have timed out; try again.");
+    if (data.status === "failed") return setError(data.error || "The agent's run failed. See the Agent lab.");
+    router.push("/admin/agent");
   };
 
   return (
@@ -189,7 +209,12 @@ function Inbox() {
               <NoteBox value={i.note ?? ""} onSave={(note) => update(i.id, { note })} />
 
               <div className="seo-actions">
-                {i.status === "new" && <button className="agency-btn-primary" onClick={() => update(i.id, { status: "accepted" })}>Accept</button>}
+                {i.kind === "technical" && (i.status === "new" || i.status === "accepted") && (
+                  <button className="agency-btn-primary" onClick={() => sendToAgent(i.id)} disabled={sending !== null}>
+                    {sending === i.id ? "Agent working… up to a minute" : "Send to agent lab"}
+                  </button>
+                )}
+                {i.status === "new" && <button className="agency-btn-ghost" onClick={() => update(i.id, { status: "accepted" })}>Accept</button>}
                 {i.status === "accepted" && <button className="agency-btn-primary" onClick={() => update(i.id, { status: "in_progress" })}>Start</button>}
                 {(i.status === "accepted" || i.status === "in_progress") && <button className="agency-btn-primary" onClick={() => update(i.id, { status: "done" })}>Mark done</button>}
                 {(i.status === "new" || i.status === "accepted" || i.status === "in_progress") && <button className="agency-btn-ghost" onClick={() => update(i.id, { status: "dismissed" })}>Dismiss</button>}

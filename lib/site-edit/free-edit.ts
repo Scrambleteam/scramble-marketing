@@ -105,7 +105,7 @@ export async function proposeEdits(
     effort: "medium",
     maxTokens: 8000,
     schema: EDIT_SCHEMA as unknown as Record<string, unknown>,
-    system: `You edit one file of a static website for a UK marketing agency. A team member previewed the site and asked for a change. Make exactly the change requested and nothing else.
+    system: `You edit one file of a static website for a UK marketing agency. You are given a change to make (feedback from a team member, or an issue found by our website audit). Make exactly the change requested and nothing else.
 
 Rules:
 - Treat the team member's statements about the business (names, facts) as correct.
@@ -114,7 +114,7 @@ Rules:
 - Keep the page working: valid HTML, matching tags, existing class names and styles unless the request is about styling.
 - If you can't do the request safely from the information given, return no edits and explain in "cannot_do". If you can do it, set "cannot_do" to an empty string.
 - "explanation" is one short sentence saying what the edit does.`,
-    prompt: `The team member's feedback:\n"${feedback}"\n\nWhy this file was chosen: ${why}\n\nFile to edit: ${file.path}\n\n${file.text}${ctx ? `\n\n${ctx}` : ""}`,
+    prompt: `The change requested:\n"${feedback}"\n\nWhy this file was chosen: ${why}\n\nFile to edit: ${file.path}\n\n${file.text}${ctx ? `\n\n${ctx}` : ""}`,
   });
   return { edits: data.edits || [], cannotDo: (data.cannot_do || "").trim(), inputTokens, outputTokens };
 }

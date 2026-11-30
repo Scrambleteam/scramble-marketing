@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api-client";
 import { AGENT_MODELS, DEFAULT_MODEL } from "@/lib/agent/models";
-import { TASK_INFO, TaskType } from "@/lib/agent/task-info";
+import { RUN_LABELS, TASK_INFO, TaskType } from "@/lib/agent/task-info";
 import AdminShell from "@/components/admin/AdminShell";
 import { AGENCY_PANEL_STYLES } from "@/components/admin/AgencyGooglePanel";
 import TeamMemberPicker, { useTeamMember } from "@/components/admin/TeamMemberPicker";
@@ -30,10 +30,10 @@ interface Run {
     items: { kind: string; page_url: string; before: string | null; after: string; status: string }[];
   } | null;
   created_at: string;
-  task_type: TaskType;
+  task_type: TaskType | "suggestion_fix";
   model: string;
   status: "running" | "done" | "failed";
-  output: { items?: Record<string, string>[] } | null;
+  output: { items?: Record<string, string>[]; edits?: { path: string; find: string; replace: string; explanation: string }[]; skipped?: { path: string; reason: string }[]; instruction?: string } | null;
   error: string | null;
   cost_usd: number | null;
   duration_ms: number | null;
@@ -203,7 +203,7 @@ function AgentLab() {
                     b.graded < GRADUATE_MIN_RUNS ? `Testing (${b.graded}/${GRADUATE_MIN_RUNS} graded)` : rate >= GRADUATE_MIN_RATE ? "Agent job" : "Team-assisted";
                   return (
                     <tr key={`${b.task_type}|${b.model}`}>
-                      <td>{TASK_INFO[b.task_type as TaskType]?.label ?? b.task_type}</td>
+                      <td>{RUN_LABELS[b.task_type] ?? b.task_type}</td>
                       <td>{AGENT_MODELS[b.model as keyof typeof AGENT_MODELS]?.label ?? b.model}</td>
                       <td>{b.runs}{b.failed ? ` (${b.failed} failed)` : ""}</td>
                       <td>{b.graded ? `${Math.round(rate * 100)}%` : "–"}</td>
@@ -381,7 +381,7 @@ function FinalApproval({
   );
 }
 
-const TEXT_KEY: Record<TaskType, string> = { meta_titles: "proposed_title", meta_descriptions: "proposed_description", alt_text: "proposed_alt" };
+const TEXT_KEY: Record<string, string> = { meta_titles: "proposed_title", meta_descriptions: "proposed_description", alt_text: "proposed_alt" };
 
 function RunCard({
   run,
@@ -434,7 +434,7 @@ function RunCard({
     <li className="al-card">
       <div className="al-top">
         <strong>{nameOf(run)}</strong>
-        <span>{TASK_INFO[run.task_type]?.label ?? run.task_type}</span>
+        <span>{RUN_LABELS[run.task_type] ?? run.task_type}</span>
         <span>{AGENT_MODELS[run.model as keyof typeof AGENT_MODELS]?.label ?? run.model}</span>
         <span className="al-meta">
           {fmt(run.created_at)}
@@ -445,7 +445,28 @@ function RunCard({
 
       {run.status === "failed" && <div className="sc-error">{run.error || "The run failed."}</div>}
 
-      {run.status === "done" && (
+      {run.status === "done" && run.task_type === "suggestion_fix" && (
+        <div className="al-fix">
+          <p className="al-why">{run.output?.instruction?.split("\n")[0]}</p>
+          <ul className="al-items">
+            {(run.output?.edits ?? []).map((e, i) => (
+              <li key={i}>
+                <strong>{e.path}</strong>
+                <p className="al-why">{e.explanation}</p>
+                <pre className="al-code al-before">{e.find}</pre>
+                <pre className="al-code al-after">{e.replace || "(removed)"}</pre>
+              </li>
+            ))}
+          </ul>
+          {(run.output?.skipped ?? []).length > 0 && (
+            <ul className="al-notes">
+              {run.output!.skipped!.map((s, i) => <li key={i}><span>{s.path}</span> {s.reason}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {run.status === "done" && run.task_type !== "suggestion_fix" && (
         <ul className="al-items">
           {items.map((it, i) => (
             <li key={i}>
@@ -482,10 +503,10 @@ function RunCard({
         <div className="al-apply">
           <strong>Apply to the website</strong>
           <p className="al-why">Prepares these changes on a copy of the live site. Nothing goes live until you look at the preview and approve it. Change any wording first if you like.</p>
-          {items.map((it, i) => (
+          {run.task_type !== "suggestion_fix" && items.map((it, i) => (
             <label key={i} className="al-edit">
               <span>{run.task_type === "alt_text" ? it.image_url : it.url}</span>
-              <textarea className="sc-input" rows={2} defaultValue={it[TEXT_KEY[run.task_type]]} onChange={(e) => setEdits((d) => ({ ...d, [String(i)]: e.target.value }))} />
+              <textarea className="sc-input" rows={2} defaultValue={it[TEXT_KEY[run.task_type as string]]} onChange={(e) => setEdits((d) => ({ ...d, [String(i)]: e.target.value }))} />
             </label>
           ))}
           <button className="agency-btn-primary" onClick={openPr} disabled={busy}>{busy ? "Preparing…" : "Prepare change"}</button>
@@ -555,6 +576,7 @@ const labStyles = `
   .al-notes { margin: 0; padding-left: 18px; font-size: 13px; color: #3a4a62; display: flex; flex-direction: column; gap: 4px; word-break: break-word; }
   .al-notes span { color: #8a97ab; }
   .al-code { font-size: 12px; white-space: pre-wrap; word-break: break-word; background: rgba(122,178,255,0.08); border-radius: 8px; padding: 8px 10px; margin: 4px 0; font-family: ui-monospace, Menlo, monospace; max-height: 140px; overflow: auto; }
+  .al-fix { display: flex; flex-direction: column; gap: 8px; }
   .al-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .al-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); align-self: flex-start; }
   .al-note { flex: 1; min-width: 160px; padding: 7px 10px; font-size: 13px; }

@@ -9,6 +9,7 @@
 import { createAdminSupabaseClient } from "../supabase";
 import { Repo, createBranch, createPullRequest, getBranch, getFileText, listHtmlFiles, parseRepo, putFile, GithubError } from "../github";
 import { pathForUrl, setDescription, setImageAlt, setTitle } from "./static-html";
+import { applyEdits } from "./free-edit";
 
 interface Item {
   index: number;
@@ -59,6 +60,8 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
     .in("status", ["pr_open", "merged", "verified", "not_live"])
     .limit(1);
   if (existing?.length) return { error: `A pull request already exists for this run: ${existing[0].pr_url}`, status: 409 };
+
+  if (run.task_type === "suggestion_fix") return prepareSuggestionFix(run, by, repo, conn.github_branch || "main");
 
   // Work out what to change
   const output = (run.output ?? {}) as { items?: Record<string, string>[] };
@@ -172,6 +175,94 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
     return { prUrl: pr.url, prNumber: pr.number, applied: applied.length, skipped };
   } catch (err) {
     console.error("[prepare changes]", err instanceof GithubError ? err.message : err);
+    return { error: err instanceof GithubError ? err.message : "Couldn't open the pull request.", status: 502 };
+  }
+}
+
+async function prepareSuggestionFix(
+  run: { id: string; scramble_user_id: string; output: unknown; input: unknown },
+  by: string,
+  repo: Repo,
+  branch: string
+): Promise<PrepareResult | { error: string; status: number }> {
+  const supabase = createAdminSupabaseClient();
+  const out = (run.output ?? {}) as { edits?: { path: string; find: string; replace: string; explanation: string }[]; instruction?: string };
+  const proposed = out.edits ?? [];
+  if (proposed.length === 0) return { error: "The agent proposed no edits, so there's nothing to apply.", status: 400 };
+  const finding = ((run.input ?? {}) as { suggestion?: { finding?: string; summary?: string } }).suggestion;
+
+  try {
+    const base = await getBranch(repo, branch);
+    const byPath = new Map<string, typeof proposed>();
+    for (const e of proposed) byPath.set(e.path, [...(byPath.get(e.path) ?? []), e]);
+
+    const files = new Map<string, { text: string; sha: string }>();
+    const applied: { path: string; find: string; replace: string; explanation: string }[] = [];
+    const skipped: { target: string; reason: string }[] = [];
+    for (const [path, edits] of byPath) {
+      const file = await getFileText(repo, path, branch);
+      const result = applyEdits(file.text, edits);
+      for (const r of result.rejected) skipped.push({ target: path, reason: r.reason });
+      if (result.applied.length === 0) continue;
+      files.set(path, { text: result.text, sha: file.sha });
+      for (const a of result.applied) applied.push({ path, find: a.find, replace: a.replace, explanation: a.explanation });
+    }
+    if (applied.length === 0) return { error: `Nothing could be applied. ${skipped.map((s) => `${s.target}: ${s.reason}`).join("; ")}`, status: 422 };
+
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const branchName = `scramble-agent/fix-${(finding?.finding ?? "issue").replace(/_/g, "-")}-${stamp}-${run.id.slice(0, 6)}`;
+    await createBranch(repo, branchName, base.sha);
+    for (const [path, f] of files) {
+      await putFile(repo, path, f.text, `SEO fix: ${finding?.summary ?? "audit issue"} (${path})\n\nProposed by the Scramble agent (run ${run.id.slice(0, 8)}), approved by ${by}.`, branchName, f.sha);
+    }
+
+    const rows = applied.map((a) => `| \`${a.path}\` | ${a.explanation.replace(/\|/g, "\\|")} |`);
+    const body = [
+      `Proposed by the Scramble agent from an audit finding, and approved by **${by}** in the Agent lab.`,
+      "",
+      `**Issue:** ${finding?.summary ?? ""}`,
+      "",
+      "| File | Change |",
+      "| --- | --- |",
+      ...rows,
+      ...(skipped.length ? ["", "**Not changed:**", ...skipped.map((s) => `- ${s.target}: ${s.reason}`)] : []),
+      "",
+      "Review the Vercel preview below. You can approve and publish it from the Scramble Agent lab, or merge it here. **Merging publishes the change.** Closing it discards it.",
+    ].join("\n");
+    const pr = await createPullRequest(repo, { title: `SEO fix: ${finding?.summary ?? "audit issue"} (Scramble agent)`, head: branchName, base: branch, body });
+
+    const { data: audit } = await supabase.from("site_audits").select("start_url").eq("scramble_user_id", run.scramble_user_id).eq("status", "done").order("started_at", { ascending: false }).limit(1).maybeSingle();
+    const origin = (() => {
+      try {
+        return new URL(audit?.start_url ?? "").origin;
+      } catch {
+        return "";
+      }
+    })();
+    await supabase.from("site_changes").insert(
+      applied.map((a) => ({
+        scramble_user_id: run.scramble_user_id,
+        agent_run_id: run.id,
+        task_type: "page_edit",
+        page_url: `${origin}/${a.path.replace(/(^|\/)index\.html$/, "$1")}`,
+        file_path: a.path,
+        before_text: a.find.slice(0, 2000),
+        after_text: a.replace,
+        branch: branchName,
+        pr_number: pr.number,
+        pr_url: pr.url,
+        created_by: by,
+      }))
+    );
+    await supabase.from("client_notes").insert({
+      scramble_user_id: run.scramble_user_id,
+      type: "action",
+      content: `Agent prepared a fix for "${finding?.summary ?? "an audit issue"}" (${applied.length} edit${applied.length === 1 ? "" : "s"}) as a pull request: ${pr.url}`,
+      author: by,
+    });
+    return { prUrl: pr.url, prNumber: pr.number, applied: applied.length, skipped };
+  } catch (err) {
+    console.error("[prepare suggestion fix]", err instanceof GithubError ? err.message : err);
     return { error: err instanceof GithubError ? err.message : "Couldn't open the pull request.", status: 502 };
   }
 }
