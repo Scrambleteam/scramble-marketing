@@ -141,6 +141,7 @@ export async function prepareChanges(runId: string, by: string, edits: Record<st
         file_path: a.path,
         before_text: a.before,
         after_text: a.item.text,
+        target_url: a.item.imageUrl ?? null,
         branch: branchName,
         pr_number: pr.number,
         pr_url: pr.url,

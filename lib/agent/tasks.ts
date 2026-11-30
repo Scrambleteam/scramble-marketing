@@ -94,7 +94,7 @@ async function latestAudit(clientId: string): Promise<{ startUrl: string; rows: 
   return { startUrl: audit.start_url, rows: rows ?? [] };
 }
 
-interface Read {
+export interface Read {
   title: string | null;
   description: string | null;
   h1: string[];
@@ -103,7 +103,7 @@ interface Read {
   images: { src: string; nearby: string }[];
 }
 
-async function readPage(url: string): Promise<Read | null> {
+export async function readPage(url: string): Promise<Read | null> {
   const res = await auditFetch(url, { timeoutMs: 8000 });
   if (res.status !== 200 || !res.body || !/html/i.test(res.contentType)) return null;
   const $ = cheerio.load(res.body);

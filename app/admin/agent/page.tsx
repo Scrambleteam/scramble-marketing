@@ -256,7 +256,32 @@ function FinalApproval({
   onError: (text: string) => void;
 }) {
   const [publishing, setPublishing] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [revising, setRevising] = useState(false);
+  const [revisedNote, setRevisedNote] = useState<{ page: string; note: string }[] | null>(null);
   const open = !!pr.statuses.pr_open;
+
+  const sendFeedback = async () => {
+    if (!member) return onError("Choose who you are at the top of the page first.");
+    if (!feedback.trim()) return onError("Write your feedback first.");
+    setRevising(true);
+    setRevisedNote(null);
+    const res = await authFetch(`/api/admin/agent/runs/${run.id}/revise`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member, feedback }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setRevising(false);
+    if (!res.ok) return onError(data.error || "The agent couldn't revise this just now.");
+    setRevisedNote(data.notes ?? []);
+    setFeedback("");
+    onPublished(
+      data.changed > 0
+        ? `Revised ${data.changed} of ${data.total}. A new preview is being built: press Check status in a minute, look at it, then approve.`
+        : "The agent left everything unchanged. See its notes below."
+    );
+  };
   const live = !!(pr.statuses.verified || pr.statuses.merged || pr.statuses.not_live);
 
   const publish = async () => {
@@ -315,6 +340,27 @@ function FinalApproval({
         )}
       </div>
       {open && !pr.preview_ready && <p className="al-why">You can publish once the preview is ready and you have looked at it.</p>}
+
+      {open && (
+        <div className="al-feedback">
+          <strong>Feedback for the builder</strong>
+          <p className="al-why">Not right yet? Say what to change and press Go. The agent revises these changes on the same copy, then you look at the new preview before approving.</p>
+          <textarea
+            className="sc-input"
+            rows={3}
+            maxLength={2000}
+            placeholder="For example: too salesy, mention Wantage, keep the page titles shorter…"
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+          />
+          <button className="agency-btn-primary" onClick={sendFeedback} disabled={revising || !feedback.trim()}>{revising ? "Revising… up to a minute" : "Go"}</button>
+          {revisedNote && revisedNote.length > 0 && (
+            <ul className="al-notes">
+              {revisedNote.map((n, i) => <li key={i}><span>{n.page}</span> {n.note}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {pr.status_detail && !live && <p className="al-why">{pr.status_detail}</p>}
       {live && <p className="al-why">{Object.entries(pr.statuses).map(([s, n]) => `${n} ${s.replace("_", " ")}`).join(" · ")}</p>}
     </div>
@@ -490,6 +536,10 @@ const labStyles = `
   .al-diff li { font-size: 13px; word-break: break-word; border-top: 1px solid rgba(122,178,255,0.2); padding-top: 8px; }
   .al-before { margin: 2px 0; color: #8a97ab; }
   .al-after { margin: 2px 0; color: #16243a; font-weight: 600; }
+  .al-feedback { border-top: 1px solid rgba(122,178,255,0.25); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .al-feedback button { align-self: flex-start; }
+  .al-notes { margin: 0; padding-left: 18px; font-size: 13px; color: #3a4a62; display: flex; flex-direction: column; gap: 4px; word-break: break-word; }
+  .al-notes span { color: #8a97ab; }
   .al-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .al-neutral { color: #4a5a72; border-color: rgba(122,178,255,0.35); align-self: flex-start; }
   .al-note { flex: 1; min-width: 160px; padding: 7px 10px; font-size: 13px; }

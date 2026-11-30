@@ -137,3 +137,8 @@ export async function mergePullRequest(repo: Repo, number: number, expectedSha: 
     body: JSON.stringify({ merge_method: "squash", sha: expectedSha, commit_title: title }),
   });
 }
+
+/** Adds a comment to a pull request */
+export async function commentOnPullRequest(repo: Repo, number: number, body: string) {
+  await gh(`/repos/${repo.full}/issues/${number}/comments`, { method: "POST", body: JSON.stringify({ body }) });
+}
