@@ -49,6 +49,14 @@ export default function AgencyGooglePanel({
   const [busy, setBusy] = useState(false);
   const [adsTest, setAdsTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [kwText, setKwText] = useState("van servicing\nwet belt replacement\nvan mot");
+  const [kwBusy, setKwBusy] = useState(false);
+  const [kwTest, setKwTest] = useState<{
+    ok: boolean;
+    message: string;
+    accountUsed?: string;
+    results?: { keyword: string; monthlySearches: number | null; competition: string | null; lowBidGbp: number | null; highBidGbp: number | null }[];
+  } | null>(null);
   // Rendered only client-side (after the admin check), so reading the
   // OAuth result from the URL during the first render is safe.
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(readOAuthResult);
@@ -80,6 +88,16 @@ export default function AgencyGooglePanel({
     const data = await res.json().catch(() => null);
     setAdsTest(res.ok && data ? data : { ok: false, message: "The test couldn't run. Try again." });
     setTesting(false);
+  };
+
+  const testKeywords = async () => {
+    setKwBusy(true);
+    setKwTest(null);
+    const keywords = kwText.split("\n").map((k) => k.trim()).filter(Boolean);
+    const res = await authFetch("/api/admin/google/test-keywords", { method: "POST", body: JSON.stringify({ keywords }) });
+    const data = await res.json().catch(() => null);
+    setKwTest(res.ok && data ? data : { ok: false, message: "The test couldn't run. Try again." });
+    setKwBusy(false);
   };
 
   const disconnect = async () => {
@@ -135,6 +153,48 @@ export default function AgencyGooglePanel({
           {adsTest && (
             <div className={adsTest.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>
               {adsTest.message}
+            </div>
+          )}
+        </div>
+      )}
+
+      {status?.connected && (
+        <div style={{ marginTop: 18 }}>
+          <p className="agency-panel-text" style={{ marginBottom: 8 }}>
+            <strong>Keyword data test</strong> (UK search volumes from Google Keyword Planner, one search per line, up to 20)
+          </p>
+          <textarea
+            value={kwText}
+            onChange={(e) => setKwText(e.target.value)}
+            rows={4}
+            style={{ width: "100%", maxWidth: 420, padding: 10, borderRadius: 10, border: "1px solid rgba(122,178,255,0.35)", fontSize: 14 }}
+          />
+          <div style={{ marginTop: 8 }}>
+            <button onClick={testKeywords} disabled={kwBusy} className="agency-btn-ghost" style={{ color: "#2d7fe0", borderColor: "rgba(45,127,224,0.3)" }}>
+              {kwBusy ? "Asking Google…" : "Test keyword data"}
+            </button>
+          </div>
+          {kwTest && (
+            <div className={kwTest.ok ? "sc-success" : "sc-error"} style={{ marginTop: 10 }}>
+              {kwTest.message}
+              {kwTest.accountUsed && <> (asked through account {kwTest.accountUsed})</>}
+              {kwTest.results && kwTest.results.length > 0 && (
+                <table style={{ marginTop: 8, fontSize: 13, borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr><th align="left" style={{ paddingRight: 16 }}>Search</th><th align="right" style={{ paddingRight: 16 }}>Monthly (UK)</th><th align="left" style={{ paddingRight: 16 }}>Competition</th><th align="left">Top-of-page bid</th></tr>
+                  </thead>
+                  <tbody>
+                    {kwTest.results.map((r) => (
+                      <tr key={r.keyword}>
+                        <td style={{ paddingRight: 16 }}>{r.keyword}</td>
+                        <td align="right" style={{ paddingRight: 16 }}>{r.monthlySearches === null ? "no figure" : r.monthlySearches.toLocaleString("en-GB")}</td>
+                        <td style={{ paddingRight: 16 }}>{r.competition ?? "–"}</td>
+                        <td>{r.lowBidGbp !== null && r.highBidGbp !== null ? `£${r.lowBidGbp.toFixed(2)} – £${r.highBidGbp.toFixed(2)}` : "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
         </div>

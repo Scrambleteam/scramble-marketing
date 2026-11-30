@@ -254,6 +254,76 @@ export async function testDirectAds(): Promise<DirectAdsTest> {
   }
 }
 
+export interface KeywordVolume {
+  keyword: string;
+  /** Average monthly searches in the UK; null when Google gives no figure */
+  monthlySearches: number | null;
+  competition: string | null;
+  lowBidGbp: number | null;
+  highBidGbp: number | null;
+}
+
+export interface KeywordTest {
+  ok: boolean;
+  message: string;
+  accountUsed?: string;
+  results?: KeywordVolume[];
+}
+
+/**
+ * Feasibility test: asks Google Keyword Planner for UK monthly search volumes.
+ * Read-only. Uses GOOGLE_ADS_KEYWORD_CUSTOMER_ID if set, otherwise the first
+ * client account under the manager account. Results are cached for a week.
+ */
+export async function testKeywordVolumes(keywords: string[]): Promise<KeywordTest> {
+  const cleaned = Array.from(new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean))).slice(0, 20);
+  if (cleaned.length === 0) return { ok: false, message: "Add at least one search to test." };
+  try {
+    let customerId = process.env.GOOGLE_ADS_KEYWORD_CUSTOMER_ID?.replace(/-/g, "");
+    if (!customerId) {
+      const accounts = await listAdsAccounts();
+      customerId = accounts[0]?.id.replace(/-/g, "");
+    }
+    if (!customerId) return { ok: false, message: "No Google Ads client account was found to ask Keyword Planner with." };
+    const account = customerId;
+
+    const key = `keyword-volumes:uk:${[...cleaned].sort().join("|")}`;
+    const results = await cachedAds(key, 7 * DAY_MS, async () => {
+      const data = await adsJson<{
+        results?: {
+          text: string;
+          keywordMetrics?: {
+            avgMonthlySearches?: string | number;
+            competition?: string;
+            lowTopOfPageBidMicros?: string | number;
+            highTopOfPageBidMicros?: string | number;
+          };
+        }[];
+      }>(`/customers/${account}:generateKeywordHistoricalMetrics`, {
+        method: "POST",
+        body: JSON.stringify({
+          keywords: cleaned,
+          geoTargetConstants: ["geoTargetConstants/2826"], // United Kingdom
+          language: "languageConstants/1000", // English
+          keywordPlanNetwork: "GOOGLE_SEARCH",
+        }),
+      });
+      const num = (v: string | number | undefined) => (v === undefined || v === null ? null : Number(v));
+      const bid = (v: string | number | undefined) => (num(v) === null ? null : Math.round((num(v) as number) / 10000) / 100);
+      return (data.results ?? []).map<KeywordVolume>((r) => ({
+        keyword: r.text,
+        monthlySearches: num(r.keywordMetrics?.avgMonthlySearches),
+        competition: r.keywordMetrics?.competition ?? null,
+        lowBidGbp: bid(r.keywordMetrics?.lowTopOfPageBidMicros),
+        highBidGbp: bid(r.keywordMetrics?.highTopOfPageBidMicros),
+      }));
+    });
+    return { ok: true, accountUsed: formatAdsId(account), results, message: `Keyword Planner answered for ${results.length} search(es), UK only.` };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Keyword Planner call failed" };
+  }
+}
+
 async function adsSearch<T>(customerId: string, query: string): Promise<T[]> {
   const data = await adsJson<{ results?: T[] }>(`/customers/${customerId}/googleAds:search`, {
     method: "POST",
