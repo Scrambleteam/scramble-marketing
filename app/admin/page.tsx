@@ -35,6 +35,8 @@ function ClientHub() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   // Worker suggestions waiting for review, per client (internal; never shown to clients)
+  // How far we can work on each client's website (internal)
+  const [sites, setSites] = useState<Record<string, { mode: string; platform: string }>>({});
   const [review, setReview] = useState<{ total: number; byClient: Record<string, number> }>({ total: 0, byClient: {} });
 
   useEffect(() => {
@@ -51,6 +53,13 @@ function ClientHub() {
     authFetch("/api/admin/inbox?summary=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setReview(d))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    authFetch("/api/admin/site-connections")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setSites(d.byClient))
       .catch(() => {});
   }, []);
 
@@ -162,6 +171,9 @@ function ClientHub() {
                 <div className="hub-badges">
                   <span className="badge plan">{planLabel(client.tier)}</span>
                   <span className={`badge ${billing.tone}`}>{billing.text}</span>
+                  <span className={`badge ${(sites[client.id]?.mode ?? "not_set_up") === "not_set_up" ? "muted" : "good"}`}>
+                    Website: {(sites[client.id]?.mode ?? "not_set_up") === "manual" ? "manual access" : (sites[client.id]?.mode ?? "not_set_up") === "connected" ? "connected" : "no access yet"}
+                  </span>
                   {review.byClient[client.id] > 0 && (
                     <span className="badge warn">{review.byClient[client.id]} to review</span>
                   )}
