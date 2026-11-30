@@ -1,0 +1,343 @@
+/**
+ * The jobs the agent is being tested on. Each job says what facts to gather
+ * for a client, what to ask Claude, and the exact shape of the answer.
+ * The agent only writes from the facts we give it; it changes nothing.
+ */
+
+import * as cheerio from "cheerio";
+import { createAdminSupabaseClient } from "../supabase";
+import { auditFetch } from "../site-audit/fetch";
+
+export const PROMPT_VERSION = "v1";
+
+export { TASK_INFO } from "./task-info";
+export type { TaskType } from "./task-info";
+import type { TaskType } from "./task-info";
+
+export interface PageFacts {
+  url: string;
+  currentTitle: string | null;
+  currentDescription: string | null;
+  h1: string[];
+  headings: string[];
+  text: string;
+  problem: string;
+}
+
+export interface ImageFacts {
+  pageUrl: string;
+  imageUrl: string;
+  nearbyText: string;
+}
+
+export interface ClientFacts {
+  businessName: string;
+  website: string;
+  description: string;
+  audience: string;
+  goals: string;
+  serviceArea: string;
+  keyServices: string;
+}
+
+export interface TaskInput {
+  client: ClientFacts;
+  pages?: PageFacts[];
+  images?: ImageFacts[];
+}
+
+const MAX_ITEMS = 6;
+
+async function clientFacts(clientId: string, website: string): Promise<ClientFacts> {
+  const supabase = createAdminSupabaseClient();
+  const [{ data: user }, { data: ws }] = await Promise.all([
+    supabase.from("scramble_users").select("company_name").eq("id", clientId).single(),
+    supabase.from("client_workspace").select("brief").eq("scramble_user_id", clientId).maybeSingle(),
+  ]);
+  const b = (ws?.brief ?? {}) as Record<string, string | number | null>;
+  const s = (k: string) => (typeof b[k] === "string" ? (b[k] as string) : "");
+  return {
+    businessName: user?.company_name ?? "",
+    website,
+    description: s("description"),
+    audience: s("targetAudience"),
+    goals: s("businessGoals"),
+    serviceArea: s("serviceArea"),
+    keyServices: s("keyServices"),
+  };
+}
+
+interface AuditRow {
+  url: string;
+  status: number | null;
+  title: string | null;
+  meta_description: string | null;
+  images_no_alt: number | null;
+}
+
+async function latestAudit(clientId: string): Promise<{ startUrl: string; rows: AuditRow[] } | null> {
+  const supabase = createAdminSupabaseClient();
+  const { data: audit } = await supabase
+    .from("site_audits")
+    .select("id, start_url")
+    .eq("scramble_user_id", clientId)
+    .eq("status", "done")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!audit) return null;
+  const { data: rows } = await supabase
+    .from("site_audit_pages")
+    .select("url, status, title, meta_description, images_no_alt")
+    .eq("audit_id", audit.id)
+    .eq("status", 200);
+  return { startUrl: audit.start_url, rows: rows ?? [] };
+}
+
+interface Read {
+  title: string | null;
+  description: string | null;
+  h1: string[];
+  headings: string[];
+  text: string;
+  images: { src: string; nearby: string }[];
+}
+
+async function readPage(url: string): Promise<Read | null> {
+  const res = await auditFetch(url, { timeoutMs: 8000 });
+  if (res.status !== 200 || !res.body || !/html/i.test(res.contentType)) return null;
+  const $ = cheerio.load(res.body);
+  const clean = (t: string) => t.replace(/\s+/g, " ").trim();
+  const title = clean($("head > title").first().text()) || null;
+  const description = clean($("meta").filter((_, el) => ($(el).attr("name") || "").toLowerCase() === "description").first().attr("content") || "") || null;
+  const h1 = $("h1").map((_, el) => clean($(el).text())).get().filter(Boolean).slice(0, 3);
+  const headings = $("h2, h3").map((_, el) => clean($(el).text())).get().filter(Boolean).slice(0, 10);
+
+  const images: Read["images"] = [];
+  $("img").each((_, el) => {
+    if ($(el).attr("alt") !== undefined) return;
+    const src = $(el).attr("src") || $(el).attr("data-src");
+    if (!src) return;
+    try {
+      const abs = new URL(src, res.url).toString();
+      if (!/\.(jpe?g|png|gif|webp)(\?|$)/i.test(new URL(abs).pathname + new URL(abs).search)) return;
+      images.push({ src: abs, nearby: clean($(el).closest("section, article, div").first().text()).slice(0, 200) });
+    } catch {
+      // ignore malformed image addresses
+    }
+  });
+
+  $("script, style, noscript, template, nav, header, footer").remove();
+  const text = clean($("body").text()).slice(0, 1500);
+  return { title, description, h1, headings, text, images };
+}
+
+function pickPages(rows: AuditRow[], problem: (r: AuditRow, dupes: Set<string>) => string | null, dupeKey: (r: AuditRow) => string | null) {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const k = dupeKey(r)?.toLowerCase();
+    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const dupes = new Set([...counts].filter(([, n]) => n > 1).map(([k]) => k));
+  const out: { row: AuditRow; problem: string }[] = [];
+  for (const r of rows) {
+    const p = problem(r, dupes);
+    if (p) out.push({ row: r, problem: p });
+  }
+  // Missing first, then duplicates, then length problems
+  const rank = (p: string) => (p.startsWith("missing") ? 0 : p.startsWith("duplicate") ? 1 : 2);
+  return out.sort((a, b) => rank(a.problem) - rank(b.problem)).slice(0, MAX_ITEMS);
+}
+
+export async function buildInput(task: TaskType, clientId: string): Promise<TaskInput | { error: string }> {
+  const audit = await latestAudit(clientId);
+  if (!audit) return { error: "Run a website audit for this client first (Audit tab). The agent works from its results." };
+  const client = await clientFacts(clientId, audit.startUrl);
+
+  if (task === "meta_titles") {
+    const picked = pickPages(
+      audit.rows,
+      (r, dupes) => {
+        if (!r.title) return "missing title";
+        if (dupes.has(r.title.toLowerCase())) return "duplicate title";
+        if (r.title.length > 60) return "title too long";
+        if (r.title.length < 20) return "title too short";
+        return null;
+      },
+      (r) => r.title
+    );
+    if (picked.length === 0) return { error: "No page titles need work in the latest audit." };
+    return { client, pages: await facts(picked) };
+  }
+
+  if (task === "meta_descriptions") {
+    const picked = pickPages(
+      audit.rows,
+      (r, dupes) => {
+        if (!r.meta_description) return "missing description";
+        if (dupes.has(r.meta_description.toLowerCase())) return "duplicate description";
+        if (r.meta_description.length > 160) return "description too long";
+        return null;
+      },
+      (r) => r.meta_description
+    );
+    if (picked.length === 0) return { error: "No meta descriptions need work in the latest audit." };
+    return { client, pages: await facts(picked) };
+  }
+
+  // alt_text
+  const withImages = audit.rows.filter((r) => (r.images_no_alt ?? 0) > 0).slice(0, 4);
+  if (withImages.length === 0) return { error: "No images without alt text were found in the latest audit." };
+  const images: ImageFacts[] = [];
+  for (const r of withImages) {
+    const read = await readPage(r.url);
+    for (const img of read?.images ?? []) {
+      if (images.length < MAX_ITEMS) images.push({ pageUrl: r.url, imageUrl: img.src, nearbyText: img.nearby });
+    }
+  }
+  if (images.length === 0) return { error: "The images without alt text couldn't be read (they may not be jpeg, png, gif or webp)." };
+  return { client, images };
+}
+
+async function facts(picked: { row: AuditRow; problem: string }[]): Promise<PageFacts[]> {
+  const out: PageFacts[] = [];
+  for (const { row, problem } of picked) {
+    const read = await readPage(row.url);
+    out.push({
+      url: row.url,
+      currentTitle: row.title,
+      currentDescription: row.meta_description,
+      h1: read?.h1 ?? [],
+      headings: read?.headings ?? [],
+      text: read?.text ?? "",
+      problem,
+    });
+  }
+  return out;
+}
+
+// ─── Prompts and answer shapes ──────────────────────────────────────────────
+
+export const SYSTEM_PROMPT = `You are the SEO writer for Scramble Marketing, a UK digital marketing agency. You write on-page SEO text for a client's website. A person at Scramble reviews everything you write before it is used, so be useful and honest.
+
+Rules:
+- Write in British English, in a natural, helpful voice. Never stuff keywords.
+- Use only facts that appear in the page content or the client brief. Do not invent services, prices, awards, years of experience or locations. If the page does not give you enough to write something good, say so with confidence "low" and explain what is missing.
+- Make each piece specific to its page. No two pages should get the same text.
+- Match the search intent of the page: what would someone searching for this want to find?
+- Where it fits naturally, include the main service or topic of the page and, for a local business, the place.`;
+
+const confidence = { type: "string", enum: ["high", "medium", "low"] } as const;
+
+export const OUTPUT_SCHEMAS: Record<TaskType, Record<string, unknown>> = {
+  meta_titles: {
+    type: "object",
+    additionalProperties: false,
+    required: ["items"],
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["url", "proposed_title", "reasoning", "confidence"],
+          properties: {
+            url: { type: "string" },
+            proposed_title: { type: "string" },
+            reasoning: { type: "string" },
+            confidence,
+          },
+        },
+      },
+    },
+  },
+  meta_descriptions: {
+    type: "object",
+    additionalProperties: false,
+    required: ["items"],
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["url", "proposed_description", "reasoning", "confidence"],
+          properties: {
+            url: { type: "string" },
+            proposed_description: { type: "string" },
+            reasoning: { type: "string" },
+            confidence,
+          },
+        },
+      },
+    },
+  },
+  alt_text: {
+    type: "object",
+    additionalProperties: false,
+    required: ["items"],
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["image_url", "proposed_alt", "confidence"],
+          properties: {
+            image_url: { type: "string" },
+            proposed_alt: { type: "string" },
+            confidence,
+          },
+        },
+      },
+    },
+  },
+};
+
+const clientBlock = (c: ClientFacts) =>
+  [
+    `Business: ${c.businessName || "(not given)"}`,
+    `Website: ${c.website}`,
+    c.description && `What they do: ${c.description}`,
+    c.audience && `Ideal customer: ${c.audience}`,
+    c.keyServices && `Priority services: ${c.keyServices}`,
+    c.serviceArea && `Service area: ${c.serviceArea}`,
+    c.goals && `Goals: ${c.goals}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+const pagesBlock = (pages: PageFacts[]) =>
+  pages
+    .map(
+      (p, i) =>
+        `Page ${i + 1}: ${p.url}\nProblem: ${p.problem}\nCurrent title: ${p.currentTitle ?? "(none)"}\nCurrent description: ${p.currentDescription ?? "(none)"}\nMain heading: ${p.h1.join(" | ") || "(none)"}\nSub-headings: ${p.headings.join(" | ") || "(none)"}\nPage text (start): ${p.text || "(could not be read)"}`
+    )
+    .join("\n\n");
+
+export type ContentBlock = { type: "text"; text: string } | { type: "image"; source: { type: "url"; url: string } };
+
+export function buildMessage(task: TaskType, input: TaskInput): ContentBlock[] {
+  const client = `About the client\n${clientBlock(input.client)}`;
+  if (task === "meta_titles") {
+    return [{
+      type: "text",
+      text: `${client}\n\nWrite a better page title for each page below. Titles should be 30 to 60 characters, put the most important words first, and be different on every page. End with the business name only if it fits within 60 characters. Return one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
+    }];
+  }
+  if (task === "meta_descriptions") {
+    return [{
+      type: "text",
+      text: `${client}\n\nWrite a meta description for each page below: 120 to 155 characters, written to make someone want to click, with a gentle call to action where it fits, and different on every page. Return one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
+    }];
+  }
+  const blocks: ContentBlock[] = [{
+    type: "text",
+    text: `${client}\n\nWrite alt text for each image that follows. Alt text should describe what the image actually shows in 5 to 15 words, for a person who can't see it, and mention the business context only if the image makes it relevant. Do not start with "image of" or "picture of". Each image is preceded by its address and the text near it. Return one item per image, using its exact address.`,
+  }];
+  for (const img of input.images ?? []) {
+    blocks.push({ type: "text", text: `Image address: ${img.imageUrl}\nFound on: ${img.pageUrl}\nText nearby: ${img.nearbyText || "(none)"}` });
+    blocks.push({ type: "image", source: { type: "url", url: img.imageUrl } });
+  }
+  return blocks;
+}
