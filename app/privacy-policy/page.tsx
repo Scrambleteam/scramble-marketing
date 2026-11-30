@@ -73,6 +73,11 @@ export default function PrivacyPolicyPage() {
                   Google yourself.
                 </li>
                 <li>
+                  <strong>Meta access token</strong> — a token for the Scramble team&rsquo;s own Meta
+                  business account, used to read the Facebook and Instagram ad accounts you choose to
+                  share with us. You don&rsquo;t sign in to Meta through our platform.
+                </li>
+                <li>
                   <strong>Session tokens</strong> — to maintain your authenticated session
                 </li>
               </ul>
@@ -90,6 +95,10 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong>Google Ads data</strong> — campaign performance, spend, and conversion
                   data
+                </li>
+                <li>
+                  <strong>Meta Ads data</strong> — Facebook and Instagram campaign performance for the
+                  ad account you share with us: spend, clicks, conversions and return on ad spend
                 </li>
               </ul>
 
@@ -162,6 +171,11 @@ export default function PrivacyPolicyPage() {
                   connected; deleted immediately upon disconnection
                 </li>
                 <li>
+                  <strong>Meta access</strong> — we stop reading your Meta ad account when you remove
+                  Scramble from the partners on your Meta business account, or when you leave, and we
+                  delete the Meta data we hold for you within 30 days
+                </li>
+                <li>
                   <strong>Marketing analytics data</strong> — retained for up to 24 months to
                   enable historical reporting and trend analysis
                 </li>
@@ -191,6 +205,17 @@ export default function PrivacyPolicyPage() {
                     rel="noopener noreferrer"
                   >
                     policies.google.com/privacy
+                  </a>
+                </li>
+                <li>
+                  <strong>Meta</strong> (Facebook and Instagram Ads) — to retrieve performance data for
+                  the ad accounts you share with our Meta business account. Meta&rsquo;s privacy policy:{" "}
+                  <a
+                    href="https://www.facebook.com/privacy/policy/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    facebook.com/privacy/policy
                   </a>
                 </li>
                 <li>
@@ -329,6 +354,10 @@ export default function PrivacyPolicyPage() {
                 <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
               </p>
               <p>
+                To ask us to delete your data, including data from Google or Meta, see{" "}
+                <Link href="/data-deletion">how to request data deletion</Link>.
+              </p>
+              <p>
                 We will respond to your request within <strong>one calendar month</strong>. In
                 certain circumstances, we may extend this period by a further two months, in which
                 case we will inform you and explain the reason for the delay.
@@ -363,7 +392,7 @@ export default function PrivacyPolicyPage() {
                 this occurs, we ensure appropriate safeguards are in place, including Standard
                 Contractual Clauses (SCCs) approved by the ICO, or the service provider is
                 established in a country with an adequacy decision. Some of our service providers, including
-                Google, Supabase, Vercel, Stripe and Resend, process data in the United States.
+                Google, Meta, Supabase, Vercel, Stripe and Resend, process data in the United States.
               </p>
             </section>
 
