@@ -115,7 +115,7 @@ function Inbox() {
     setSending(null);
     if (!res.ok) return setError(data.error || "The agent couldn't take this on. It may have timed out; try again.");
     if (data.status === "failed") return setError(data.error || "The agent's run failed. See the Agent lab.");
-    router.push("/admin/agent");
+    router.push(data.runId ? `/admin/agent/${data.runId}` : "/admin/agent");
   };
 
   return (
