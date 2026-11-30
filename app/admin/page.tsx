@@ -58,7 +58,7 @@ function ClientHub() {
     return (clients || [])
       .filter(showInHub)
       .map((client) => {
-        const lights = serviceLights(client, agency.accounts, agency.status?.ads.provider === "maton" ? "Maton" : undefined);
+        const lights = serviceLights(client, agency.accounts);
         return { client, lights, action: nextAction(client, lights) };
       })
       .sort(
@@ -66,7 +66,7 @@ function ClientHub() {
           Number(b.action.attention) - Number(a.action.attention) ||
           a.client.company_name.localeCompare(b.client.company_name)
       );
-  }, [clients, agency.accounts, agency.status]);
+  }, [clients, agency.accounts]);
 
   const notPaid = (clients || []).filter((c) => !isPayingClient(c));
   // While the testing switch is on, unpaid clients already have cards, so the extra list is hidden

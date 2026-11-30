@@ -1,7 +1,7 @@
 /**
  * Server-only: a small Supabase-backed cache for Google Ads responses.
  *
- * Google Ads is rate limited (and, through Maton, shared), so each result is
+ * Google Ads is rate limited, so each result is
  * fetched at most once per `maxAgeMs`. If a refresh fails and an older copy
  * exists, the older copy is returned instead of an error. If the cache table
  * isn't available, calls fall straight through to Google as before.

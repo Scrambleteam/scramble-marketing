@@ -4,8 +4,8 @@ import { testDirectAds } from "@/lib/google-agency";
 
 /**
  * POST /api/admin/google/test-ads
- * Admin only. Read-only check that the Google Ads API can be reached directly
- * (not through Maton). Returns { ok, message }.
+ * Admin only. Read-only check that the Google Ads API can be reached.
+ * Returns { ok, message }.
  */
 export async function POST(request: NextRequest) {
   const admin = await getAdminUser(request);
