@@ -29,6 +29,7 @@ import ChangeLog, { CHANGE_LOG_STYLES } from "@/components/admin/ChangeLog";
 import SeoSuggestions, { SEO_STYLES } from "@/components/admin/SeoSuggestions";
 import ClientUpdates, { CLIENT_UPDATES_STYLES } from "@/components/admin/ClientUpdates";
 import SiteAudit, { SITE_AUDIT_STYLES } from "@/components/admin/SiteAudit";
+import SiteConnectionPanel, { SITE_CONNECTION_STYLES } from "@/components/admin/SiteConnectionPanel";
 import { TEAM_PICKER_STYLES, useTeamMember } from "@/components/admin/TeamMemberPicker";
 import { SectionKey, sectionIsEmpty } from "@/lib/workspace";
 
@@ -113,6 +114,7 @@ function ClientWorkspace() {
       <style>{HEADLINE_STYLES}</style>
       <style>{CLIENT_UPDATES_STYLES}</style>
       <style>{SITE_AUDIT_STYLES}</style>
+      <style>{SITE_CONNECTION_STYLES}</style>
       <style>{AGENCY_PANEL_STYLES}</style>
       <style>{PROPERTY_EDITOR_STYLES}</style>
       <style>{WORKSPACE_FORM_STYLES}</style>
@@ -293,6 +295,11 @@ function ClientWorkspace() {
                 setMetricsKey((k) => k + 1);
               }}
             />
+          </div>
+
+          <div className="ws-panel">
+            <h2 className="ws-panel-title">Website</h2>
+            <SiteConnectionPanel clientId={client.id} member={team.member} onMemberChange={team.setMember} />
           </div>
 
           <AccessInstructions services={services} metaBusinessId={metaBusinessId} />
