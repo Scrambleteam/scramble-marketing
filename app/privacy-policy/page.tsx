@@ -100,6 +100,15 @@ export default function PrivacyPolicyPage() {
                   <strong>Meta Ads data</strong> — Facebook and Instagram campaign performance for the
                   ad account you share with us: spend, clicks, conversions and return on ad spend
                 </li>
+                <li>
+                  <strong>Website content</strong> — the public pages of the website you tell us about
+                  (such as page titles, descriptions, headings, text and images), which our website audit
+                  tool reads to check for problems and which our AI tools use to suggest improvements
+                </li>
+                <li>
+                  <strong>Business brief</strong> — details you give us about your business, such as
+                  what you do, your customers, the services you want to promote and the area you serve
+                </li>
               </ul>
 
               <h3>2.4 Technical Data</h3>
@@ -176,6 +185,11 @@ export default function PrivacyPolicyPage() {
                   delete the Meta data we hold for you within 30 days
                 </li>
                 <li>
+                  <strong>Website audit results and AI work records</strong> — the results of our
+                  website checks, and a record of what our AI tools were given and wrote, are kept
+                  while you are a client and deleted within 30 days after you leave
+                </li>
+                <li>
                   <strong>Marketing analytics data</strong> — retained for up to 24 months to
                   enable historical reporting and trend analysis
                 </li>
@@ -216,6 +230,19 @@ export default function PrivacyPolicyPage() {
                     rel="noopener noreferrer"
                   >
                     facebook.com/privacy/policy
+                  </a>
+                </li>
+                <li>
+                  <strong>Anthropic</strong> — provider of the AI model (Claude) our team uses to help
+                  write search engine optimisation text, such as page titles, descriptions and image
+                  descriptions. We send it the website content and business brief described in section
+                  2.3. Anthropic&rsquo;s privacy policy:{" "}
+                  <a
+                    href="https://www.anthropic.com/legal/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    anthropic.com/legal/privacy
                   </a>
                 </li>
                 <li>
@@ -264,6 +291,15 @@ export default function PrivacyPolicyPage() {
               </ul>
               <p>
                 We do not sell your personal data to any third parties.
+              </p>
+              <p>
+                <strong>How we use AI.</strong> Our team uses AI to help prepare work for clients, for
+                example drafting page titles and descriptions. A member of our team reviews what the AI
+                writes before it is used, and the AI does not make changes to your website or accounts
+                on its own. We give the AI only the public content of your website and the business
+                brief you provided. We do not give it data we receive from your Google accounts
+                (Search Console, Analytics or Google Ads). Under Anthropic&rsquo;s terms for business
+                customers, the information we send is not used to train its models.
               </p>
             </section>
 
@@ -392,7 +428,7 @@ export default function PrivacyPolicyPage() {
                 this occurs, we ensure appropriate safeguards are in place, including Standard
                 Contractual Clauses (SCCs) approved by the ICO, or the service provider is
                 established in a country with an adequacy decision. Some of our service providers, including
-                Google, Meta, Supabase, Vercel, Stripe and Resend, process data in the United States.
+                Google, Meta, Anthropic, Supabase, Vercel, Stripe and Resend, process data in the United States.
               </p>
             </section>
 
