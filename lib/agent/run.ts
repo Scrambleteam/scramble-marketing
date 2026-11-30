@@ -10,18 +10,22 @@ import { createAdminSupabaseClient } from "../supabase";
 import { AGENT_MODELS, AgentModel, DEFAULT_MODEL, costUsd } from "./models";
 import { OUTPUT_SCHEMAS, PROMPT_VERSION, SYSTEM_PROMPT, TaskType, buildInput, buildMessage } from "./tasks";
 
-const MONTHLY_BUDGET_USD = Number(process.env.AGENT_MONTHLY_BUDGET_USD) || 25;
+export const MONTHLY_BUDGET_USD = Number(process.env.AGENT_MONTHLY_BUDGET_USD) || 25;
 
 export function agentConfigured(): boolean {
   return !!process.env.ANTHROPIC_API_KEY?.trim();
 }
 
-async function spentThisMonth(): Promise<number> {
+export async function spentThisMonth(): Promise<number> {
   const start = new Date();
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
-  const { data } = await createAdminSupabaseClient().from("agent_runs").select("cost_usd").gte("created_at", start.toISOString());
-  return (data ?? []).reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+  const supabase = createAdminSupabaseClient();
+  const [{ data }, { data: fb }] = await Promise.all([
+    supabase.from("agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
+    supabase.from("agent_feedback").select("cost_usd").gte("created_at", start.toISOString()),
+  ]);
+  return [...(data ?? []), ...(fb ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
 }
 
 export interface AgentRunRow {

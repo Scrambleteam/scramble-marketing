@@ -90,3 +90,29 @@ export function setImageAlt(html: string, pageUrl: string, imageUrl: string, alt
   if (changed === 0) return { error: sawWithAlt ? "That image already has alt text" : "That image wasn't found in the page's HTML" };
   return { html: out, before: null };
 }
+
+/** Replaces the alt text on images with this address whose alt currently equals `previous` (the text we added earlier) */
+export function updateImageAlt(html: string, pageUrl: string, imageUrl: string, previous: string, alt: string): Edit {
+  let target: string;
+  try {
+    target = new URL(imageUrl).toString();
+  } catch {
+    return { error: "Invalid image address" };
+  }
+  const prev = escAttr(previous);
+  let changed = 0;
+  const out = html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const src = attr(tag, "src") ?? attr(tag, "data-src");
+    if (!src) return tag;
+    try {
+      if (new URL(src, pageUrl).toString() !== target) return tag;
+    } catch {
+      return tag;
+    }
+    if (attr(tag, "alt") !== prev) return tag;
+    changed++;
+    return tag.replace(/(\s)alt\s*=\s*("[^"]*"|'[^']*')/i, `$1alt="${escAttr(alt)}"`);
+  });
+  if (changed === 0) return { error: "The image with our alt text wasn't found in the page" };
+  return { html: out, before: previous };
+}
