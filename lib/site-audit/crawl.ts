@@ -30,6 +30,8 @@ export interface PageData {
   wordCount: number;
   imagesTotal: number;
   imagesNoAlt: number;
+  /** Text hidden from visitors with inline styles (off-screen, zero-size, invisible); only inline styles can be seen */
+  hiddenText: { chars: number; sample: string }[];
   error?: string;
   blockedByRobots?: boolean;
   /** Up to three pages that link here */
@@ -46,6 +48,33 @@ export interface CrawlResult {
   /** null = couldn't tell */
   https: boolean | null;
   www: { consistent: boolean | null; detail?: string };
+}
+
+/**
+ * Looks for text that is hidden from visitors but left in the page for search engines:
+ * pushed far off-screen, shrunk to nothing, made transparent, or hidden while holding a long
+ * list of keywords. Only inline styles are checked (the crawler doesn't read stylesheets),
+ * so this finds the common, obvious cases and nothing more.
+ */
+export function findHiddenText($: cheerio.CheerioAPI): { chars: number; sample: string }[] {
+  const found: { chars: number; sample: string }[] = [];
+  $("[style]").each((_, el) => {
+    if (found.length >= 5) return false;
+    const style = ($(el).attr("style") || "").toLowerCase().replace(/\s+/g, "");
+    const text = $(el).text().replace(/\s+/g, " ").trim();
+    if (text.length < 40) return;
+
+    const offscreen = /(left|top|right|bottom|text-indent|margin-left|margin-top):-\d{4,}(px|em|rem)/.test(style);
+    const tiny = /(font-size:0(px|em|rem)?(;|$)|(height|width):[01]px.*overflow:hidden|(overflow:hidden.*(height|width):[01]px)|clip:rect\(0)/.test(style) && /(position:absolute|position:fixed)/.test(style);
+    const invisible = /(opacity:0(;|$)|color:transparent)/.test(style);
+    // display:none and visibility:hidden are normal for menus and pop-ups, so only count a long, keyword-style list
+    const hiddenList = /(display:none|visibility:hidden)/.test(style) && text.length >= 300 && (text.match(/,/g) || []).length >= 8;
+    // an interactive element (form, button, link menu) hidden off-screen is a skip link or similar, not keyword text
+    const interactive = $(el).find("a, button, input, select, textarea, form").length > 0 && !hiddenList;
+
+    if ((offscreen || tiny || invisible || hiddenList) && !interactive) found.push({ chars: text.length, sample: text.slice(0, 140) });
+  });
+  return found;
 }
 
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|svg|ico|pdf|zip|mp4|mp3|css|js|json|xml|txt|woff2?|ttf|docx?|xlsx?|pptx?)(\?|$)/i;
@@ -160,7 +189,7 @@ export async function crawlSite(startInput: string): Promise<CrawlResult> {
         const u = new URL(url);
         const base: PageData = {
           url, status: 0, finalUrl: url, redirectHops: 0, ms: 0, isHtml: false, title: null, metaDescription: null,
-          h1: [], canonical: null, noindex: false, wordCount: 0, imagesTotal: 0, imagesNoAlt: 0,
+          h1: [], canonical: null, noindex: false, wordCount: 0, imagesTotal: 0, imagesNoAlt: 0, hiddenText: [],
           linkedFrom: [], inSitemap: sitemapSet.has(url),
         };
         if (!robotsAllows(robots, u.pathname + u.search)) {
@@ -186,6 +215,7 @@ export async function crawlSite(startInput: string): Promise<CrawlResult> {
           const imgs = $("img");
           page.imagesTotal = imgs.length;
           page.imagesNoAlt = imgs.filter((_, el) => $(el).attr("alt") === undefined).length;
+          page.hiddenText = findHiddenText($);
           $("script, style, noscript, template").remove();
           page.wordCount = ($("body").text().replace(/\s+/g, " ").trim().match(/\S+/g) || []).length;
 

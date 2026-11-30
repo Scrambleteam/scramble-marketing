@@ -12,6 +12,7 @@ export type FindingType =
   | "https_not_enforced"
   | "robots_blocks_all"
   | "noindex"
+  | "hidden_text"
   | "no_sitemap"
   | "sitemap_bad_urls"
   | "title_missing"
@@ -50,6 +51,7 @@ export const FINDING_INFO: Record<FindingType, { severity: Severity; label: (n: 
   https_not_enforced: { severity: "critical", label: () => "The insecure (http) version of the site isn’t redirected to https", recommendation: "Redirect all http:// addresses to https:// so Google indexes one secure version." },
   robots_blocks_all: { severity: "critical", label: () => "robots.txt blocks the whole site", recommendation: "Remove the rule that blocks everything (Disallow: /) unless the site is meant to be hidden from search." },
   noindex: { severity: "critical", label: (n) => `${n} page${n === 1 ? " is" : "s are"} set to noindex (hidden from Google)`, recommendation: "Check each is meant to be hidden. If not, remove the noindex tag so it can appear in search." },
+  hidden_text: { severity: "critical", label: (n) => `${n} page${n === 1 ? " has" : "s have"} text hidden from visitors`, recommendation: "Remove text that is hidden from visitors (placed off-screen, shrunk to nothing or made invisible). Google treats hidden keyword text as spam and can push pages down or remove them from results. Put useful content where visitors can see it instead." },
   no_sitemap: { severity: "important", label: () => "No XML sitemap found", recommendation: "Create an XML sitemap listing the site’s pages, mention it in robots.txt, and submit it in Search Console." },
   sitemap_bad_urls: { severity: "important", label: (n) => `${n} address${n === 1 ? "" : "es"} in the sitemap don’t load properly`, recommendation: "Remove broken or redirecting addresses from the sitemap, or fix the pages. The sitemap should list only live, indexable pages." },
   title_missing: { severity: "important", label: (n) => `${n} page${n === 1 ? " has" : "s have"} no title`, recommendation: "Give each page a unique title of about 50 to 60 characters that includes its main keyword." },
@@ -100,6 +102,7 @@ export function buildFindings(crawl: CrawlResult): Finding[] {
   out.push(make("redirect_chain", pages.filter((p) => p.redirectHops >= 2).map((p) => ({ url: p.url, detail: `${p.redirectHops} redirects, ends at ${p.finalUrl}` }))));
 
   // Page-level
+  out.push(make("hidden_text", html.filter((p) => p.hiddenText.length > 0).map((p) => ({ url: p.url, detail: `${p.hiddenText.reduce((n, h) => n + h.chars, 0)} characters hidden, starting: “${p.hiddenText[0].sample}”` }))));
   out.push(make("noindex", html.filter((p) => p.noindex).map((p) => ({ url: p.url }))));
   out.push(make("title_missing", html.filter((p) => !p.title).map((p) => ({ url: p.url }))));
   out.push(make("meta_missing", html.filter((p) => !p.metaDescription).map((p) => ({ url: p.url }))));
