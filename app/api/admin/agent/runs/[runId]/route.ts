@@ -2,9 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
+import { loadRunViews } from "@/lib/agent/runs-view";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const VERDICTS = ["approved", "approved_edited", "rejected"];
+
+/** GET /api/admin/agent/runs/[runId]: one job, with the change prepared from it (if any). Admin only. */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
+  const admin = await getAdminUser(request);
+  if (!admin) return unauthorizedResponse("Admin access required");
+  const { runId } = await params;
+  if (!UUID_RE.test(runId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const [run] = await loadRunViews({ id: runId });
+  if (!run) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json({ run });
+}
 
 /**
  * PATCH /api/admin/agent/runs/[runId]
