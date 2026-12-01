@@ -270,39 +270,46 @@ export interface KeywordTest {
   results?: KeywordVolume[];
 }
 
-/**
- * Feasibility test: asks Google Keyword Planner for UK monthly search volumes.
- * Read-only. Uses GOOGLE_ADS_KEYWORD_CUSTOMER_ID if set, otherwise the first
- * client account under the manager account. Results are cached for a week.
- */
-export async function testKeywordVolumes(keywords: string[]): Promise<KeywordTest> {
-  const cleaned = Array.from(new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean))).slice(0, 20);
-  if (cleaned.length === 0) return { ok: false, message: "Add at least one search to test." };
-  try {
-    let customerId = process.env.GOOGLE_ADS_KEYWORD_CUSTOMER_ID?.replace(/-/g, "");
-    if (!customerId) {
-      const accounts = await listAdsAccounts();
-      customerId = accounts[0]?.id.replace(/-/g, "");
-    }
-    if (!customerId) return { ok: false, message: "No Google Ads client account was found to ask Keyword Planner with." };
-    const account = customerId;
+const KEYWORD_VOLUME_MS = 7 * DAY_MS;
+const kwCacheKey = (k: string) => `kw-volume:uk:${k}`;
 
-    const key = `keyword-volumes:uk:${[...cleaned].sort().join("|")}`;
-    const results = await cachedAds(key, 7 * DAY_MS, async () => {
-      const data = await adsJson<{
-        results?: {
-          text: string;
-          keywordMetrics?: {
-            avgMonthlySearches?: string | number;
-            competition?: string;
-            lowTopOfPageBidMicros?: string | number;
-            highTopOfPageBidMicros?: string | number;
-          };
-        }[];
-      }>(`/customers/${account}:generateKeywordHistoricalMetrics`, {
+/** Which Ads account Keyword Planner is asked through: the override, then the manager account, then the first client account */
+async function keywordAccounts(): Promise<string[]> {
+  const clean = (v?: string) => v?.replace(/-/g, "") || "";
+  const override = clean(process.env.GOOGLE_ADS_KEYWORD_CUSTOMER_ID);
+  if (override) return [override];
+  const ids: string[] = [];
+  const manager = clean(process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID);
+  if (manager) ids.push(manager);
+  try {
+    const first = (await listAdsAccounts())[0]?.id;
+    if (first && !ids.includes(clean(first))) ids.push(clean(first));
+  } catch {
+    // The manager account alone may still work
+  }
+  return ids;
+}
+
+type PlannerResult = {
+  text: string;
+  keywordMetrics?: {
+    avgMonthlySearches?: string | number;
+    competition?: string;
+    lowTopOfPageBidMicros?: string | number;
+    highTopOfPageBidMicros?: string | number;
+  };
+};
+
+async function fetchKeywordVolumes(keywords: string[]): Promise<{ account: string; volumes: KeywordVolume[] }> {
+  const accounts = await keywordAccounts();
+  if (accounts.length === 0) throw new AgencyGoogleError("api_error", "No Google Ads account was found to ask Keyword Planner with.");
+  let lastError: unknown;
+  for (const account of accounts) {
+    try {
+      const data = await adsJson<{ results?: PlannerResult[] }>(`/customers/${account}:generateKeywordHistoricalMetrics`, {
         method: "POST",
         body: JSON.stringify({
-          keywords: cleaned,
+          keywords,
           geoTargetConstants: ["geoTargetConstants/2826"], // United Kingdom
           language: "languageConstants/1000", // English
           keywordPlanNetwork: "GOOGLE_SEARCH",
@@ -310,15 +317,90 @@ export async function testKeywordVolumes(keywords: string[]): Promise<KeywordTes
       });
       const num = (v: string | number | undefined) => (v === undefined || v === null ? null : Number(v));
       const bid = (v: string | number | undefined) => (num(v) === null ? null : Math.round((num(v) as number) / 10000) / 100);
-      return (data.results ?? []).map<KeywordVolume>((r) => ({
-        keyword: r.text,
+      const volumes = (data.results ?? []).map<KeywordVolume>((r) => ({
+        keyword: r.text.toLowerCase(),
         monthlySearches: num(r.keywordMetrics?.avgMonthlySearches),
         competition: r.keywordMetrics?.competition ?? null,
         lowBidGbp: bid(r.keywordMetrics?.lowTopOfPageBidMicros),
         highBidGbp: bid(r.keywordMetrics?.highTopOfPageBidMicros),
       }));
-    });
-    return { ok: true, accountUsed: formatAdsId(account), results, message: `Keyword Planner answered for ${results.length} search(es), UK only.` };
+      return { account, volumes };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Keyword Planner call failed");
+}
+
+/**
+ * UK monthly search volumes from Google Keyword Planner. Each search is cached
+ * for a week on its own, so only searches we haven't looked up recently go to
+ * Google. Read-only. Returns a map keyed by the lower-cased search.
+ */
+export async function keywordVolumes(keywords: string[]): Promise<{ volumes: Map<string, KeywordVolume>; accountUsed?: string }> {
+  const wanted = Array.from(new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean)));
+  const volumes = new Map<string, KeywordVolume>();
+  if (wanted.length === 0) return { volumes };
+
+  const supabase = createAdminSupabaseClient();
+  const cached = new Map<string, { data: KeywordVolume; at: number }>();
+  try {
+    for (let i = 0; i < wanted.length; i += 200) {
+      const { data } = await supabase
+        .from("ads_cache")
+        .select("cache_key, data, fetched_at")
+        .in("cache_key", wanted.slice(i, i + 200).map(kwCacheKey));
+      for (const row of data ?? []) cached.set(String(row.cache_key), { data: row.data as KeywordVolume, at: new Date(row.fetched_at).getTime() });
+    }
+  } catch {
+    // Cache unavailable: ask Google for everything
+  }
+
+  const missing: string[] = [];
+  for (const k of wanted) {
+    const hit = cached.get(kwCacheKey(k));
+    if (hit && Date.now() - hit.at < KEYWORD_VOLUME_MS) volumes.set(k, hit.data);
+    else missing.push(k);
+  }
+  if (missing.length === 0) return { volumes };
+
+  let accountUsed: string | undefined;
+  try {
+    for (let i = 0; i < missing.length; i += 500) {
+      const batch = missing.slice(i, i + 500);
+      const fetched = await fetchKeywordVolumes(batch);
+      accountUsed = fetched.account;
+      const byText = new Map(fetched.volumes.map((v) => [v.keyword, v]));
+      const rows = batch.map((k) => {
+        const v = byText.get(k) ?? { keyword: k, monthlySearches: null, competition: null, lowBidGbp: null, highBidGbp: null };
+        volumes.set(k, v);
+        return { cache_key: kwCacheKey(k), data: v as unknown as object, fetched_at: new Date().toISOString() };
+      });
+      try {
+        await supabase.from("ads_cache").upsert(rows);
+      } catch {
+        // Not being able to save is not worth failing the request
+      }
+    }
+  } catch (err) {
+    // Fall back to older copies where we have them, otherwise report the failure
+    for (const k of missing) {
+      const old = cached.get(kwCacheKey(k));
+      if (old) volumes.set(k, old.data);
+    }
+    if (missing.some((k) => !volumes.has(k))) throw err;
+  }
+  return { volumes, accountUsed: accountUsed ? formatAdsId(accountUsed) : undefined };
+}
+
+/** Feasibility test used by the "Test keyword data" button in the agency Google panel */
+export async function testKeywordVolumes(keywords: string[]): Promise<KeywordTest> {
+  const cleaned = Array.from(new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean))).slice(0, 20);
+  if (cleaned.length === 0) return { ok: false, message: "Add at least one search to test." };
+  try {
+    const { volumes, accountUsed } = await keywordVolumes(cleaned);
+    const results = cleaned.map((k) => volumes.get(k)).filter((v): v is KeywordVolume => !!v);
+    return { ok: true, accountUsed, results, message: `Keyword Planner answered for ${results.length} search(es), UK only.` };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : "Keyword Planner call failed" };
   }
@@ -532,6 +614,31 @@ async function fetchAdsMetrics(id: string): Promise<{ period: Period; metrics: M
 /** The last 28 days and the 28 days before, ending `lagDays` ago */
 export function reportingPeriods(lagDays: number) {
   return periods(lagDays);
+}
+
+export interface QueryPageRow {
+  query: string;
+  page: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+}
+
+/** Search Console performance by query and page for one period (up to 5,000 rows). Refreshed every 6 hours. */
+export async function searchConsoleQueryPageRows(siteUrl: string): Promise<{ period: Period; rows: QueryPageRow[] }> {
+  const { current } = periods(3);
+  return cachedAds(`sc-query-page:${siteUrl}`, 6 * 60 * 60 * 1000, async () => {
+    const data = await googleJson<{
+      rows?: { keys: string[]; clicks: number; impressions: number; position: number }[];
+    }>(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, {
+      method: "POST",
+      body: JSON.stringify({ startDate: current.start, endDate: current.end, dimensions: ["query", "page"], rowLimit: 5000 }),
+    });
+    return {
+      period: current,
+      rows: (data.rows || []).map((r) => ({ query: r.keys[0], page: r.keys[1], clicks: r.clicks, impressions: r.impressions, position: r.position })),
+    };
+  });
 }
 
 /** Search Console performance by query for one period (top 1,000 by clicks) */
