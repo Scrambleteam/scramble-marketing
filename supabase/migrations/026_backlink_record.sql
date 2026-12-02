@@ -2,7 +2,6 @@
 -- A record of every outreach attempt and every backlink, per client, and a daily
 -- job that re-checks each link about once a week (live, lost, follow or nofollow,
 -- anchor text). INTERNAL ONLY; service role only.
--- NOT YET APPLIED: pending review.
 
 -- Every approach to a site, whatever the outcome (Gabriel: record every attempt)
 create table if not exists client_outreach (
