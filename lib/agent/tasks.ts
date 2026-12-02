@@ -7,8 +7,10 @@
 import * as cheerio from "cheerio";
 import { createAdminSupabaseClient } from "../supabase";
 import { auditFetch } from "../site-audit/fetch";
+import { approvedKeywordsForAgent } from "../keywords";
 
-export const PROMPT_VERSION = "v1";
+// v2: titles job is given the team's approved target searches (keyword + UK volume only)
+export const PROMPT_VERSION = "v2";
 
 export { TASK_INFO } from "./task-info";
 export type { TaskType } from "./task-info";
@@ -22,6 +24,13 @@ export interface PageFacts {
   headings: string[];
   text: string;
   problem: string;
+  /** Searches the team approved for this page, with UK monthly volume. Never rankings or clicks. */
+  targetKeywords?: TargetKeyword[];
+}
+
+export interface TargetKeyword {
+  keyword: string;
+  monthlySearches: number | null;
 }
 
 export interface ImageFacts {
@@ -42,6 +51,8 @@ export interface ClientFacts {
 
 export interface TaskInput {
   client: ClientFacts;
+  /** Approved searches with no particular page chosen */
+  otherKeywords?: TargetKeyword[];
   pages?: PageFacts[];
   images?: ImageFacts[];
 }
@@ -132,6 +143,16 @@ export async function readPage(url: string): Promise<Read | null> {
   return { title, description, h1, headings, text, images };
 }
 
+/** Compares page addresses loosely: no protocol, www, trailing slash or index.html */
+const pageKey = (url: string) => {
+  try {
+    const u = new URL(url);
+    return (u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/index\.html?$/i, "/").replace(/\/$/, "")).toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+};
+
 function pickPages(rows: AuditRow[], problem: (r: AuditRow, dupes: Set<string>) => string | null, dupeKey: (r: AuditRow) => string | null) {
   const counts = new Map<string, number>();
   for (const r of rows) {
@@ -145,7 +166,7 @@ function pickPages(rows: AuditRow[], problem: (r: AuditRow, dupes: Set<string>) 
     if (p) out.push({ row: r, problem: p });
   }
   // Missing first, then duplicates, then length problems
-  const rank = (p: string) => (p.startsWith("missing") ? 0 : p.startsWith("duplicate") ? 1 : 2);
+  const rank = (p: string) => (p.startsWith("missing") ? 0 : p.startsWith("duplicate") ? 1 : p.startsWith("not targeting") ? 2 : 3);
   return out.sort((a, b) => rank(a.problem) - rank(b.problem)).slice(0, MAX_ITEMS);
 }
 
@@ -155,19 +176,43 @@ export async function buildInput(task: TaskType, clientId: string): Promise<Task
   const client = await clientFacts(clientId, audit.startUrl);
 
   if (task === "meta_titles") {
+    // The team's approved searches, grouped by the page they should be targeted by
+    const approved = await approvedKeywordsForAgent(clientId);
+    const byPage = new Map<string, TargetKeyword[]>();
+    const otherKeywords: TargetKeyword[] = [];
+    for (const k of approved) {
+      const target = { keyword: k.keyword, monthlySearches: k.monthlySearches };
+      if (!k.targetPage) {
+        otherKeywords.push(target);
+        continue;
+      }
+      let key: string;
+      try {
+        key = pageKey(new URL(k.targetPage, audit.startUrl).toString());
+      } catch {
+        otherKeywords.push(target);
+        continue;
+      }
+      byPage.set(key, [...(byPage.get(key) ?? []), target]);
+    }
+    for (const list of byPage.values()) list.sort((a, b) => (b.monthlySearches ?? 0) - (a.monthlySearches ?? 0));
+
     const picked = pickPages(
       audit.rows,
       (r, dupes) => {
         if (!r.title) return "missing title";
         if (dupes.has(r.title.toLowerCase())) return "duplicate title";
+        const targets = byPage.get(pageKey(r.url));
+        if (targets?.length && !r.title.toLowerCase().includes(targets[0].keyword)) return `not targeting the approved search "${targets[0].keyword}"`;
         if (r.title.length > 60) return "title too long";
         if (r.title.length < 20) return "title too short";
         return null;
       },
       (r) => r.title
     );
-    if (picked.length === 0) return { error: "No page titles need work in the latest audit." };
-    return { client, pages: await facts(picked) };
+    if (picked.length === 0) return { error: "No page titles need work in the latest audit, and every page with an approved search already uses it in its title." };
+    const pages = (await facts(picked)).map((p) => ({ ...p, targetKeywords: byPage.get(pageKey(p.url)) }));
+    return { client, pages, ...(otherKeywords.length ? { otherKeywords: otherKeywords.slice(0, 15) } : {}) };
   }
 
   if (task === "meta_descriptions") {
@@ -307,11 +352,15 @@ const clientBlock = (c: ClientFacts) =>
     .filter(Boolean)
     .join("\n");
 
+const volume = (k: TargetKeyword) => (k.monthlySearches === null ? "UK volume unknown" : `about ${k.monthlySearches.toLocaleString("en-GB")} UK searches a month`);
+const keywordLine = (p: PageFacts) =>
+  p.targetKeywords?.length ? `\nTarget searches approved by the team (main one first): ${p.targetKeywords.map((k) => `"${k.keyword}" (${volume(k)})`).join("; ")}` : "";
+
 const pagesBlock = (pages: PageFacts[]) =>
   pages
     .map(
       (p, i) =>
-        `Page ${i + 1}: ${p.url}\nProblem: ${p.problem}\nCurrent title: ${p.currentTitle ?? "(none)"}\nCurrent description: ${p.currentDescription ?? "(none)"}\nMain heading: ${p.h1.join(" | ") || "(none)"}\nSub-headings: ${p.headings.join(" | ") || "(none)"}\nPage text (start): ${p.text || "(could not be read)"}`
+        `Page ${i + 1}: ${p.url}\nProblem: ${p.problem}${keywordLine(p)}\nCurrent title: ${p.currentTitle ?? "(none)"}\nCurrent description: ${p.currentDescription ?? "(none)"}\nMain heading: ${p.h1.join(" | ") || "(none)"}\nSub-headings: ${p.headings.join(" | ") || "(none)"}\nPage text (start): ${p.text || "(could not be read)"}`
     )
     .join("\n\n");
 
@@ -322,7 +371,7 @@ export function buildMessage(task: TaskType, input: TaskInput): ContentBlock[] {
   if (task === "meta_titles") {
     return [{
       type: "text",
-      text: `${client}\n\nWrite a better page title for each page below. Titles should be 30 to 60 characters, put the most important words first, and be different on every page. End with the business name only if it fits within 60 characters. Return one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
+      text: `${client}\n\nWrite a better page title for each page below. Titles should be 30 to 60 characters, put the most important words first, and be different on every page. End with the business name only if it fits within 60 characters.\n\nSome pages list target searches the team has approved. For those, use the main target search, worded naturally, as close to the start of the title as reads well. Use at most one target search per title and never repeat words to fit more in. If the page's content doesn't really cover that search, don't force it: write the best honest title, set confidence to "low" and say in the reasoning that the page may need content for that search. In your reasoning, say which target search the title uses.${input.otherKeywords?.length ? `\n\nOther searches the team has approved for this site (no page chosen yet). Use one only where it clearly fits a page: ${input.otherKeywords.map((k) => `"${k.keyword}" (${volume(k)})`).join("; ")}` : ""}\n\nReturn one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
     }];
   }
   if (task === "meta_descriptions") {

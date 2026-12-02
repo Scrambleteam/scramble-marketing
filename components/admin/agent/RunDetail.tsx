@@ -249,6 +249,17 @@ export default function RunDetail({
 
   // ---------- pieces ----------
 
+  // The approved searches the agent was asked to target on a page (titles job)
+  const targetsFor = (url: string | undefined) => {
+    const t = run.input?.pages?.find((p) => p.url === url)?.targetKeywords;
+    if (!t?.length) return null;
+    return (
+      <p className="jf-target">
+        Target: {t.map((k) => `${k.keyword}${k.monthlySearches !== null ? ` (${k.monthlySearches.toLocaleString("en-GB")}/month)` : ""}`).join(", ")}
+      </p>
+    );
+  };
+
   const proposal = (editable: boolean) =>
     run.task_type === "suggestion_fix" ? (
       <>
@@ -290,6 +301,7 @@ export default function RunDetail({
               ) : (
                 <p className="jf-new">{value}</p>
               )}
+              {targetsFor(it.url)}
               <p className="jf-why">
                 {value.length} characters{it.reasoning ? ` · ${it.reasoning}` : ""}
               </p>
@@ -646,6 +658,7 @@ export const LAB_STYLES = `
   .jf-new { margin: 0; font-size: 15px; font-weight: 600; color: #16243a; }
   .jf-text { font-size: 15px; color: #16243a; }
   .jf-why { margin: 0; font-size: 13px; color: #8a97ab; }
+  .jf-target { margin: 0; align-self: flex-start; font-size: 12px; font-weight: 700; color: #17653a; background: #ddf3e6; border-radius: 999px; padding: 3px 10px; }
   .jf-before { margin: 0; color: #8a97ab; }
   .jf-after { margin: 0; color: #16243a; font-weight: 600; }
   .jf-code { font-size: 12px; white-space: pre-wrap; word-break: break-word; background: rgba(122,178,255,0.08); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; max-height: 160px; overflow: auto; }

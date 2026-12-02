@@ -30,6 +30,7 @@ export interface Run {
     skipped?: { path: string; reason: string }[];
     instruction?: string;
   } | null;
+  input?: { pages?: { url: string; targetKeywords?: { keyword: string; monthlySearches: number | null }[] }[] } | null;
   error: string | null;
   cost_usd: number | null;
   duration_ms: number | null;
