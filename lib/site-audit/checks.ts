@@ -79,7 +79,7 @@ function make(type: FindingType, items: FindingItem[]): Finding | null {
 }
 
 const okPage = (p: PageData) => p.status === 200 && p.isHtml;
-const clean = (u: string) => u.replace(/\/$/, "");
+const clean = (u: string) => u.replace(/\/index\.html?$/i, "/").replace(/\/$/, "");
 
 export function buildFindings(crawl: CrawlResult): Finding[] {
   const pages = crawl.pages;

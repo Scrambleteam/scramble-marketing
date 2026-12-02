@@ -159,6 +159,39 @@ export default function RunDetail({
     await onChanged();
   };
 
+  // The agent found nothing to change and we agree: close the job, and the inbox suggestion with it
+  const agreeNothing = async () => {
+    if (needMember()) return;
+    setBusy("agree");
+    setError("");
+    const res = await authFetch(`/api/admin/agent/runs/${run.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member, verdict: "approved", note: "No change needed" }),
+    });
+    if (res.ok && run.suggestion_id) {
+      await authFetch(`/api/admin/seo/${run.suggestion_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ by: member, status: "dismissed" }),
+      }).catch(() => null);
+    }
+    setBusy(null);
+    if (!res.ok) return setError("Couldn't save that.");
+    await onChanged();
+  };
+
+  const reasons = (run.output?.skipped ?? []).length > 0 && (
+    <ul className="jf-items">
+      {run.output!.skipped!.map((x, i) => (
+        <li key={i}>
+          <span className="jf-page">{x.path}</span>
+          <p className="jf-lead">{x.reason}</p>
+        </li>
+      ))}
+    </ul>
+  );
+
   const undoVerdict = async () => {
     if (needMember()) return;
     setBusy("undo");
@@ -384,6 +417,44 @@ export default function RunDetail({
                 <button className="agency-btn-ghost" onClick={() => setRejecting(true)} disabled={busy !== null}>Reject</button>
               </div>
             )}
+          </div>
+        );
+
+      case "no_change":
+        return (
+          <div className="jf-screen">
+            <h2>The agent thinks nothing needs changing</h2>
+            <p className="jf-lead">It read the pages and didn&apos;t propose any edits. Here&apos;s why:</p>
+            {reasons || <p className="jf-lead">It didn&apos;t give a reason.</p>}
+            {rejecting ? (
+              <div className="jf-reject">
+                <input className="sc-input" placeholder="What did it get wrong? (optional)" value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} autoFocus />
+                <div className="jf-actions">
+                  <button className="agency-btn-primary jf-danger" onClick={reject} disabled={busy !== null}>{busy === "reject" ? "Saving…" : "Reject this job"}</button>
+                  <button className="agency-btn-ghost" onClick={() => setRejecting(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <div className="jf-actions">
+                <button className="agency-btn-primary jf-big" onClick={agreeNothing} disabled={busy !== null}>
+                  {busy === "agree" ? "Closing…" : run.suggestion_id ? "Agree, close it and the inbox item" : "Agree, close it"}
+                </button>
+                {(run.suggestion_id || run.task_type !== "suggestion_fix") && (
+                  <button className="agency-btn-ghost" onClick={tryAgain} disabled={busy !== null}>{busy === "retry" ? "Starting…" : "Try again"}</button>
+                )}
+                <button className="agency-btn-ghost" onClick={() => setRejecting(true)} disabled={busy !== null}>It&apos;s wrong</button>
+              </div>
+            )}
+          </div>
+        );
+
+      case "no_change_closed":
+        return (
+          <div className="jf-screen jf-done">
+            <h2>Closed: no change needed</h2>
+            <p className="jf-lead">{run.verdict_by ? `Agreed by ${run.verdict_by}.` : ""} Nothing changed on the website.</p>
+            {reasons}
+            <button className="agency-btn-ghost" onClick={undoVerdict} disabled={busy !== null}>Undo</button>
           </div>
         );
 
