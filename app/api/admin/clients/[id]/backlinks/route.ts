@@ -3,6 +3,13 @@ import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { DIRECTORIES, LISTING_STATUSES, PROFILE_FIELDS } from "@/lib/backlinks/directories";
+import { domainOf } from "@/lib/backlinks/record";
+import { checkClientLinks } from "@/lib/backlinks/check";
+
+export const maxDuration = 60;
+
+/** Map and app listings, not web pages with a link on them, so they don't go in the backlink record */
+const NOT_LINK_PAGES = new Set(["google", "apple", "bing"]);
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -100,6 +107,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       { onConflict: "scramble_user_id,directory" }
     );
     if (error) return NextResponse.json({ error: "Couldn't save" }, { status: 500 });
+
+    // A live listing page is a backlink: add it to the record (once) and check it
+    if (listingUrl && (input.status === "live" || input.status === "already_listed") && !NOT_LINK_PAGES.has(input.directory)) {
+      const { data: added } = await supabase
+        .from("client_backlinks")
+        .upsert(
+          { scramble_user_id: id, source_url: listingUrl, source_domain: domainOf(listingUrl), origin: "listing", directory: input.directory, added_by: input.by },
+          { onConflict: "scramble_user_id,source_url", ignoreDuplicates: true }
+        )
+        .select("id");
+      if (added?.[0]) await checkClientLinks(supabase, id, added[0].id);
+    }
     return NextResponse.json({ ok: true });
   }
 

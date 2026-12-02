@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api-client";
 import { AUTOMATION, DIRECTORIES, LISTING_STATUSES, ListingStatus, PHASES, PROFILE_FIELDS } from "@/lib/backlinks/directories";
 import TeamMemberPicker, { TeamMember } from "./TeamMemberPicker";
+import BacklinkRecord, { RECORD_STYLES } from "./BacklinkRecord";
 
 interface Profile {
   details: Record<string, string>;
@@ -47,6 +48,7 @@ export default function BacklinksTab({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [showPlan, setShowPlan] = useState(false);
+  const [recordKey, setRecordKey] = useState(0);
 
   const load = () =>
     authFetch(`/api/admin/clients/${clientId}/backlinks`)
@@ -107,7 +109,11 @@ export default function BacklinksTab({
   const saveListing = async (directory: string, patch: Partial<Listing>) => {
     const current = listings[directory];
     const next = { status: current?.status ?? "not_started", listing_url: current?.listing_url ?? null, note: current?.note ?? null, ...patch };
-    if (await post({ action: "listing", directory, ...next }, directory)) await load();
+    if (await post({ action: "listing", directory, ...next }, directory)) {
+      await load();
+      // A live listing link is added to the link record, so reload it
+      if (next.listing_url) setRecordKey((k) => k + 1);
+    }
   };
 
   const counts = Object.keys(LISTING_STATUSES).reduce(
@@ -120,7 +126,7 @@ export default function BacklinksTab({
     <div className="bl">
       <p className="ws-help">
         Listings on UK directories, all using one approved set of business details, so the name, address and phone number match everywhere.
-        Earned links (outreach) come in a later phase. Internal only: nothing here is shown to the client.
+        Below that, every link and outreach attempt. Internal only: nothing here is shown to the client.
       </p>
 
       <div className="ws-panel">
@@ -141,7 +147,7 @@ export default function BacklinksTab({
             ))}
           </ol>
         ) : (
-          <p className="ws-help">Phase 0 (this tab) is built. Next: a record of every backlink and outreach attempt, with a weekly check for new and lost links.</p>
+          <p className="ws-help">Phases 0 and 1 are built: listings, plus a record of every link and outreach attempt with a weekly check. Next: opportunity research, which needs a link data tool.</p>
         )}
       </div>
 
@@ -235,6 +241,8 @@ export default function BacklinksTab({
           })}
         </ul>
       </div>
+
+      <BacklinkRecord key={recordKey} clientId={clientId} member={member} />
     </div>
   );
 }
@@ -281,4 +289,4 @@ export const BACKLINKS_STYLES = `
   .bl-check { margin: 0 0 10px; }
   .bl-row.not_suitable { opacity: 0.55; }
   @media (max-width: 680px) { .bl-row { grid-template-columns: 1fr; } }
-`;
+${RECORD_STYLES}`;
