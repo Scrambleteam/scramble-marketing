@@ -84,6 +84,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function normalise(u: URL): string {
   u.hash = "";
   u.hostname = u.hostname.toLowerCase();
+  // /index.html and / are the same page on almost every site: crawl it once, so it
+  // isn't reported as a duplicate of itself or as pointing somewhere else
+  u.pathname = u.pathname.replace(/\/index\.html?$/i, "/");
   return u.toString();
 }
 

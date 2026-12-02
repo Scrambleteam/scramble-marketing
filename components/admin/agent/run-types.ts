@@ -49,6 +49,10 @@ export type Tone = "action" | "wait" | "done" | "bad";
 /** The five steps of a job, shown as a progress bar on the job page */
 export const STEPS = ["Agent working", "Check the proposal", "Build the preview", "Look at the preview", "Live"];
 
+/** The agent finished but proposed no changes (for example it found the audit issue isn't real) */
+export const proposesNothing = (run: Run) =>
+  run.status === "done" && (run.task_type === "suggestion_fix" ? (run.output?.edits ?? []).length === 0 : (run.output?.items ?? []).length === 0);
+
 /** A run still 'running' after this long has stopped (the background work timed out) */
 const STALE_MS = 4 * 60 * 1000;
 export const isStale = (run: Run) => run.status === "running" && Date.now() - new Date(run.created_at).getTime() > STALE_MS;
@@ -57,6 +61,8 @@ export type Screen =
   | "working"
   | "failed"
   | "review"
+  | "no_change"
+  | "no_change_closed"
   | "rejected"
   | "approved_manual"
   | "prepare"
@@ -87,6 +93,11 @@ export function stageOf(run: Run, canApply: boolean): { label: string; tone: Ton
     if (s.pr_open) return { label: "Building the preview", tone: "wait", step: 3, screen: "building" };
   }
   if (run.verdict === "rejected") return { label: "Rejected", tone: "done", step: 2, screen: "rejected" };
+  if (proposesNothing(run)) {
+    return run.verdict
+      ? { label: "Closed: no change needed", tone: "done", step: 2, screen: "no_change_closed" }
+      : { label: "Nothing to change: check why", tone: "action", step: 2, screen: "no_change" };
+  }
   if (run.verdict) {
     return canApply
       ? { label: "Approved: build the preview", tone: "action", step: 3, screen: "prepare" }
