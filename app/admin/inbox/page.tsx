@@ -29,6 +29,7 @@ interface Item {
   owner: string | null;
   rating: Rating | null;
   note: string | null;
+  agent_run_id: string | null;
   scramble_users: { company_name: string } | { company_name: string }[] | null;
 }
 
@@ -101,7 +102,7 @@ function Inbox() {
     setItems((list) => (list || []).map((x) => (x.id === id ? { ...x, ...data.suggestion } : x)));
   };
 
-  // Sends an audit finding to the agent. It works for up to a minute, then we open the Agent lab to see its proposal.
+  // Sends an audit finding to the agent and opens its job page straight away, where you watch it work.
   const sendToAgent = async (id: string) => {
     if (!member) return setError("Choose who you are first.");
     setSending(id);
@@ -113,8 +114,7 @@ function Inbox() {
     });
     const data = await res.json().catch(() => ({}));
     setSending(null);
-    if (!res.ok) return setError(data.error || "The agent couldn't take this on. It may have timed out; try again.");
-    if (data.status === "failed") return setError(data.error || "The agent's run failed. See the Agent lab.");
+    if (!res.ok) return setError(data.error || "The agent couldn't take this on. Try again.");
     router.push(data.runId ? `/admin/agent/${data.runId}` : "/admin/agent");
   };
 
@@ -209,9 +209,14 @@ function Inbox() {
               <NoteBox value={i.note ?? ""} onSave={(note) => update(i.id, { note })} />
 
               <div className="seo-actions">
-                {i.kind === "technical" && (i.status === "new" || i.status === "accepted") && (
+                {i.agent_run_id && (
+                  <Link href={`/admin/agent/${i.agent_run_id}`} className="agency-btn-primary" style={{ textDecoration: "none" }}>
+                    Open the agent&apos;s job →
+                  </Link>
+                )}
+                {i.kind === "technical" && !i.agent_run_id && (i.status === "new" || i.status === "accepted") && (
                   <button className="agency-btn-primary" onClick={() => sendToAgent(i.id)} disabled={sending !== null}>
-                    {sending === i.id ? "Agent working… up to a minute" : "Send to agent lab"}
+                    {sending === i.id ? "Sending…" : "Send to agent lab →"}
                   </button>
                 )}
                 {i.status === "new" && <button className="agency-btn-ghost" onClick={() => update(i.id, { status: "accepted" })}>Accept</button>}

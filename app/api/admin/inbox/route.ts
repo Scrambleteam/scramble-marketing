@@ -10,7 +10,8 @@ const COLUMNS =
  * Admin only. INTERNAL: the worker inbox across all clients. Never exposed to clients.
  *
  *   ?summary=1  returns only counts: { total, byClient: { [clientId]: n } } of suggestions still to review
- *   otherwise   returns every suggestion (newest first, up to 500) with its client's name
+ *   otherwise   returns every suggestion (newest first, up to 500) with its client's name and,
+ *               when it was sent to the agent, its latest job (agent_run_id)
  */
 export async function GET(request: NextRequest) {
   const admin = await getAdminUser(request);
@@ -42,5 +43,16 @@ export async function GET(request: NextRequest) {
     console.error("[admin inbox]", error);
     return NextResponse.json({ error: "Failed to load" }, { status: 500 });
   }
-  return NextResponse.json({ suggestions: data ?? [] });
+  // The latest agent job for each suggestion, so the inbox can link straight to it
+  const ids = (data ?? []).map((d) => d.id);
+  const latestRun = new Map<string, string>();
+  if (ids.length) {
+    const { data: runs } = await supabase
+      .from("agent_runs")
+      .select("id, suggestion_id")
+      .in("suggestion_id", ids)
+      .order("created_at", { ascending: false });
+    for (const r of runs ?? []) if (r.suggestion_id && !latestRun.has(r.suggestion_id)) latestRun.set(r.suggestion_id, r.id);
+  }
+  return NextResponse.json({ suggestions: (data ?? []).map((d) => ({ ...d, agent_run_id: latestRun.get(d.id) ?? null })) });
 }

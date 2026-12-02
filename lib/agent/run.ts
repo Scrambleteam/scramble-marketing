@@ -50,12 +50,19 @@ export interface AgentRunRow {
   suggestion_id?: string | null;
 }
 
-export async function runAgentTask(
+/**
+ * Creates the run straight away (status 'running') and returns it with the
+ * work still to do. Routes hand `work` to Next's after(), so the team is taken
+ * to the job page at once and watches it update. The run is marked done or
+ * failed when the work finishes.
+ */
+export async function startAgentTask(
   clientId: string,
   task: TaskType,
   modelId: string,
-  by: string
-): Promise<{ run: AgentRunRow } | { error: string; status: number }> {
+  by: string,
+  suggestionId?: string
+): Promise<{ run: AgentRunRow; work: () => Promise<void> } | { error: string; status: number }> {
   if (!agentConfigured()) return { error: "The agent isn't set up yet (ANTHROPIC_API_KEY is missing in Vercel).", status: 503 };
   if (!(modelId in AGENT_MODELS)) return { error: "Unknown model", status: 400 };
   const model = (modelId || DEFAULT_MODEL) as AgentModel;
@@ -71,7 +78,7 @@ export async function runAgentTask(
   const supabase = createAdminSupabaseClient();
   const { data: row, error: createError } = await supabase
     .from("agent_runs")
-    .insert({ scramble_user_id: clientId, task_type: task, model, prompt_version: PROMPT_VERSION, input, run_by: by })
+    .insert({ scramble_user_id: clientId, task_type: task, model, prompt_version: PROMPT_VERSION, input, run_by: by, ...(suggestionId ? { suggestion_id: suggestionId } : {}) })
     .select("*")
     .single();
   if (createError || !row) {
@@ -79,6 +86,7 @@ export async function runAgentTask(
     return { error: "Couldn't start the run", status: 500 };
   }
 
+  const work = async () => {
   const started = Date.now();
   try {
     const client = new Anthropic({ timeout: 55_000, maxRetries: 1 });
@@ -102,7 +110,7 @@ export async function runAgentTask(
 
     const inputTokens = response.usage.input_tokens;
     const outputTokens = response.usage.output_tokens;
-    const { data: done } = await supabase
+    await supabase
       .from("agent_runs")
       .update({
         status: "done",
@@ -112,10 +120,7 @@ export async function runAgentTask(
         cost_usd: costUsd(model, inputTokens, outputTokens),
         duration_ms: Date.now() - started,
       })
-      .eq("id", row.id)
-      .select("*")
-      .single();
-    return { run: done as AgentRunRow };
+      .eq("id", row.id);
   } catch (err) {
     const message =
       err instanceof Anthropic.AuthenticationError ? "The Anthropic key was rejected. Check ANTHROPIC_API_KEY in Vercel."
@@ -124,12 +129,8 @@ export async function runAgentTask(
       : err instanceof Error ? err.message
       : "The run failed";
     console.error("[agent] run", err);
-    const { data: failed } = await supabase
-      .from("agent_runs")
-      .update({ status: "failed", error: message, duration_ms: Date.now() - started })
-      .eq("id", row.id)
-      .select("*")
-      .single();
-    return { run: failed as AgentRunRow };
+    await supabase.from("agent_runs").update({ status: "failed", error: message, duration_ms: Date.now() - started }).eq("id", row.id);
   }
+  };
+  return { run: row as AgentRunRow, work };
 }
