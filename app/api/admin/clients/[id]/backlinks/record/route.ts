@@ -1,0 +1,175 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminSupabaseClient } from "@/lib/supabase";
+import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
+import { TEAM_MEMBERS } from "@/lib/workspace";
+import { CHANNELS, LINK_ORIGINS, MAX_FOLLOW_UPS, OUTREACH_STATUSES, QUALITY, domainOf } from "@/lib/backlinks/record";
+import { checkClientLinks } from "@/lib/backlinks/check";
+
+export const maxDuration = 60;
+
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+const LINK_COLUMNS =
+  "id, source_url, source_domain, origin, directory, outreach_id, quality, status, target_url, anchor_text, rel, first_live_at, lost_at, last_checked_at, check_result, note, added_by, created_at";
+const OUTREACH_COLUMNS =
+  "id, site_url, site_domain, contact, channel, pitch, status, follow_ups, sent_at, last_contact_at, note, created_by, created_at, updated_by, updated_at";
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+
+/** A public web address, or an error message */
+function pageUrl(v: unknown): { url: string; domain: string } | { error: string } {
+  const raw = typeof v === "string" ? v.trim() : "";
+  if (!/^https?:\/\//i.test(raw)) return { error: "The address must start with http:// or https://" };
+  const url: string = raw.slice(0, 500);
+  const domain = domainOf(url);
+  if (!domain || !domain.includes(".")) return { error: "That isn't a web address" };
+  return { url, domain };
+}
+
+/**
+ * GET /api/admin/clients/[id]/backlinks/record
+ * Admin only. INTERNAL. Every recorded backlink and outreach attempt for the client.
+ */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const admin = await getAdminUser(request);
+  if (!admin) return unauthorizedResponse("Admin access required");
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+
+  const supabase = createAdminSupabaseClient();
+  const [{ data: links, error: linksError }, { data: outreach, error: outreachError }] = await Promise.all([
+    supabase.from("client_backlinks").select(LINK_COLUMNS).eq("scramble_user_id", id).order("created_at", { ascending: false }),
+    supabase.from("client_outreach").select(OUTREACH_COLUMNS).eq("scramble_user_id", id).order("created_at", { ascending: false }),
+  ]);
+  if (linksError || outreachError) return NextResponse.json({ error: "Couldn't load" }, { status: 500 });
+  return NextResponse.json({ links: links ?? [], outreach: outreach ?? [] });
+}
+
+/**
+ * POST /api/admin/clients/[id]/backlinks/record
+ * Admin only. Body has `by` (team member) and one of these actions:
+ *   add_link        { source_url, origin, quality?, note? }   records it and checks it straight away
+ *   update_link     { link_id, quality?, note? }
+ *   delete_link     { link_id }                                 for links added by mistake
+ *   check           { link_id? }                                check one link, or all of the client's
+ *   add_outreach    { site_url, contact?, channel, pitch?, note? }
+ *   update_outreach { outreach_id, status?, contact?, note? }
+ *   follow_up       { outreach_id }                             counts a follow-up (two at most)
+ *   won_link        { outreach_id, source_url }                 marks it won and records the link
+ */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const admin = await getAdminUser(request);
+  if (!admin) return unauthorizedResponse("Admin access required");
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  const input = await request.json().catch(() => null);
+  if (!TEAM_MEMBERS.includes(input?.by)) return NextResponse.json({ error: "Choose who you are" }, { status: 400 });
+
+  const supabase = createAdminSupabaseClient();
+  const now = new Date().toISOString();
+  const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+  const addLink = async (source: unknown, origin: string, extra: Record<string, unknown> = {}) => {
+    const page = pageUrl(source);
+    if ("error" in page) return bad(page.error);
+    const { data, error } = await supabase
+      .from("client_backlinks")
+      .insert({ scramble_user_id: id, source_url: page.url, source_domain: page.domain, origin, added_by: input.by, ...extra })
+      .select("id")
+      .single();
+    if (error) return error.code === "23505" ? bad("That page is already in the record") : bad("Couldn't save", 500);
+    await checkClientLinks(supabase, id, data.id);
+    return NextResponse.json({ ok: true, id: data.id });
+  };
+
+  switch (input.action) {
+    case "add_link": {
+      if (!(input.origin in LINK_ORIGINS)) return bad("Choose where the link came from");
+      if (input.quality && !(input.quality in QUALITY)) return bad("Unknown quality");
+      return addLink(input.source_url, input.origin, { quality: input.quality || null, note: text(input.note, 500) });
+    }
+
+    case "update_link": {
+      if (!UUID_RE.test(input.link_id ?? "")) return bad("Unknown link");
+      const patch: Record<string, unknown> = {};
+      if ("quality" in input) {
+        if (input.quality && !(input.quality in QUALITY)) return bad("Unknown quality");
+        patch.quality = input.quality || null;
+      }
+      if ("note" in input) patch.note = text(input.note, 500);
+      const { error } = await supabase.from("client_backlinks").update(patch).eq("id", input.link_id).eq("scramble_user_id", id);
+      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+    }
+
+    case "delete_link": {
+      if (!UUID_RE.test(input.link_id ?? "")) return bad("Unknown link");
+      const { error } = await supabase.from("client_backlinks").delete().eq("id", input.link_id).eq("scramble_user_id", id);
+      return error ? bad("Couldn't delete", 500) : NextResponse.json({ ok: true });
+    }
+
+    case "check": {
+      if (input.link_id && !UUID_RE.test(input.link_id)) return bad("Unknown link");
+      const results = await checkClientLinks(supabase, id, input.link_id || undefined);
+      return NextResponse.json({ ok: true, ...results });
+    }
+
+    case "add_outreach": {
+      const page = pageUrl(input.site_url);
+      if ("error" in page) return bad(page.error);
+      if (!(input.channel in CHANNELS)) return bad("Choose how you got in touch");
+      const { error } = await supabase.from("client_outreach").insert({
+        scramble_user_id: id,
+        site_url: page.url,
+        site_domain: page.domain,
+        contact: text(input.contact, 200),
+        channel: input.channel,
+        pitch: text(input.pitch, 2000),
+        note: text(input.note, 500),
+        created_by: input.by,
+        updated_by: input.by,
+      });
+      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+    }
+
+    case "update_outreach":
+    case "follow_up":
+    case "won_link": {
+      if (!UUID_RE.test(input.outreach_id ?? "")) return bad("Unknown outreach");
+      const { data: row } = await supabase
+        .from("client_outreach")
+        .select("id, status, follow_ups, sent_at")
+        .eq("id", input.outreach_id)
+        .eq("scramble_user_id", id)
+        .maybeSingle();
+      if (!row) return bad("Unknown outreach", 404);
+      const patch: Record<string, unknown> = { updated_by: input.by, updated_at: now };
+
+      if (input.action === "follow_up") {
+        if (!row.sent_at) return bad("Mark it as sent first");
+        if (row.follow_ups >= MAX_FOLLOW_UPS) return bad(`No more than ${MAX_FOLLOW_UPS} follow-ups`);
+        patch.follow_ups = row.follow_ups + 1;
+        patch.last_contact_at = now;
+      } else if (input.action === "won_link") {
+        const result = await addLink(input.source_url, "outreach", { outreach_id: row.id });
+        if (!result.ok) return result;
+        patch.status = "won";
+      } else {
+        if ("status" in input) {
+          if (!(input.status in OUTREACH_STATUSES)) return bad("Unknown status");
+          patch.status = input.status;
+          if (input.status !== "drafted" && !row.sent_at) {
+            patch.sent_at = now;
+            patch.last_contact_at = now;
+          }
+        }
+        if ("contact" in input) patch.contact = text(input.contact, 200);
+        if ("note" in input) patch.note = text(input.note, 500);
+      }
+
+      const { error } = await supabase.from("client_outreach").update(patch).eq("id", row.id);
+      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+    }
+  }
+
+  return bad("Unknown action");
+}
