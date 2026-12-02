@@ -13,7 +13,7 @@ import { createAdminSupabaseClient } from "../supabase";
 import { AGENT_MODELS, DEFAULT_MODEL, costUsd } from "./models";
 import { FINDING_TO_JOB } from "./task-info";
 import { PROMPT_VERSION } from "./tasks";
-import { AgentRunRow, MONTHLY_BUDGET_USD, agentConfigured, runAgentTask, spentThisMonth } from "./run";
+import { AgentRunRow, MONTHLY_BUDGET_USD, agentConfigured, startAgentTask, spentThisMonth } from "./run";
 import { GithubError, getFileText, listEditableFiles, parseRepo } from "../github";
 import { pathForUrl } from "../site-edit/static-html";
 import { applyEdits, proposeEdits } from "../site-edit/free-edit";
@@ -27,10 +27,14 @@ export interface SuggestionFixOutput {
   instruction: string;
 }
 
+/**
+ * Creates the run at once and returns it with the work still to do (see
+ * startAgentTask). The suggestion is marked as with the agent straight away.
+ */
 export async function sendSuggestionToAgent(
   suggestionId: string,
   by: string
-): Promise<{ run: AgentRunRow; job: string } | { error: string; status: number }> {
+): Promise<{ run: AgentRunRow; job: string; work: () => Promise<void> } | { error: string; status: number }> {
   if (!agentConfigured()) return { error: "The agent isn't set up yet (ANTHROPIC_API_KEY is missing in Vercel).", status: 503 };
 
   const supabase = createAdminSupabaseClient();
@@ -52,11 +56,10 @@ export async function sendSuggestionToAgent(
   // 1. A specialised job already handles it
   const job = FINDING_TO_JOB[finding];
   if (job) {
-    const result = await runAgentTask(s.scramble_user_id, job, DEFAULT_MODEL, by);
+    const result = await startAgentTask(s.scramble_user_id, job, DEFAULT_MODEL, by, s.id);
     if ("error" in result) return result;
-    await supabase.from("agent_runs").update({ suggestion_id: s.id }).eq("id", result.run.id);
     await markStarted();
-    return { run: { ...result.run, suggestion_id: s.id } as AgentRunRow, job };
+    return { run: result.run, job, work: result.work };
   }
 
   // 2. Everything else: the agent proposes exact page edits
@@ -99,7 +102,9 @@ export async function sendSuggestionToAgent(
     .select("*")
     .single();
   if (createError || !row) return { error: "Couldn't start the run", status: 500 };
+  await markStarted();
 
+  const work = async () => {
   const started = Date.now();
   try {
     const paths = [...targets.keys()].slice(0, MAX_FILES);
@@ -130,7 +135,7 @@ export async function sendSuggestionToAgent(
     }
     if (targets.size > MAX_FILES) out.skipped.push({ path: `${targets.size - MAX_FILES} more pages`, reason: `Only the first ${MAX_FILES} pages are done per run. Send it again after merging.` });
 
-    const { data: done } = await supabase
+    await supabase
       .from("agent_runs")
       .update({
         status: "done",
@@ -140,17 +145,14 @@ export async function sendSuggestionToAgent(
         cost_usd: costUsd(model, inputTokens, outputTokens),
         duration_ms: Date.now() - started,
       })
-      .eq("id", row.id)
-      .select("*")
-      .single();
-    await markStarted();
-    return { run: done as AgentRunRow, job: "suggestion_fix" };
+      .eq("id", row.id);
   } catch (err) {
     const message = err instanceof GithubError ? err.message : err instanceof Error ? err.message : "The run failed";
     console.error("[suggestion fix]", err);
-    const { data: failed } = await supabase.from("agent_runs").update({ status: "failed", error: message, duration_ms: Date.now() - started }).eq("id", row.id).select("*").single();
-    return { run: failed as AgentRunRow, job: "suggestion_fix" };
+    await supabase.from("agent_runs").update({ status: "failed", error: message, duration_ms: Date.now() - started }).eq("id", row.id);
   }
+  };
+  return { run: row as AgentRunRow, job: "suggestion_fix", work };
 }
 
 export { AGENT_MODELS };

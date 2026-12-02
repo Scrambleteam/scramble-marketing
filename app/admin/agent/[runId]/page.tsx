@@ -8,10 +8,10 @@ import AdminShell from "@/components/admin/AdminShell";
 import { AGENCY_PANEL_STYLES } from "@/components/admin/AgencyGooglePanel";
 import TeamMemberPicker, { useTeamMember } from "@/components/admin/TeamMemberPicker";
 import RunDetail, { LAB_STYLES } from "@/components/admin/agent/RunDetail";
-import { Run, Verdict } from "@/components/admin/agent/run-types";
+import { Run, nameOf } from "@/components/admin/agent/run-types";
 import { RUN_LABELS } from "@/lib/agent/task-info";
 
-// INTERNAL: one agent job: review, prepare, preview, give feedback, approve. Team only.
+// INTERNAL: one agent job, one step at a time. Team only.
 
 export default function JobPage() {
   return (
@@ -27,15 +27,14 @@ function Job() {
   const [run, setRun] = useState<Run | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [canApply, setCanApply] = useState(false);
-  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await authFetch(`/api/admin/agent/runs/${runId}`);
-    if (!res.ok) return setNotFound(true);
+    const res = await authFetch(`/api/admin/agent/runs/${runId}`).catch(() => null);
+    if (!res) return;
+    if (res.status === 404) return setNotFound(true);
+    if (!res.ok) return;
     const d = await res.json();
     setRun(d.run);
-    const conns = await authFetch("/api/admin/site-connections").then((r) => (r.ok ? r.json() : { byClient: {} })).catch(() => ({ byClient: {} }));
-    setCanApply(conns.byClient?.[d.run.scramble_user_id]?.mode === "connected");
   }, [runId]);
 
   useEffect(() => {
@@ -43,32 +42,32 @@ function Job() {
     load();
   }, [load]);
 
-  const grade = async (id: string, verdict: Verdict | null, note?: string) => {
-    if (!member) return setError("Choose who you are first.");
-    setError("");
-    const res = await authFetch(`/api/admin/agent/runs/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ by: member, verdict, note }),
-    });
-    if (!res.ok) return setError("Couldn't save the verdict.");
-    await load();
-  };
+  // Whether the client's site is connected decides if the agent can make the change itself
+  const clientId = run?.scramble_user_id;
+  useEffect(() => {
+    if (!clientId) return;
+    authFetch("/api/admin/site-connections")
+      .then((r) => (r.ok ? r.json() : { byClient: {} }))
+      .then((c) => setCanApply(c.byClient?.[clientId]?.mode === "connected"))
+      .catch(() => {});
+  }, [clientId]);
 
   return (
     <>
       <style>{AGENCY_PANEL_STYLES}</style>
       <style>{LAB_STYLES}</style>
+      <style>{`
+        .job-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin: 8px 0 22px; }
+        .job-head .team-picker { margin: 0; }
+      `}</style>
 
       <Link href="/admin/agent" className="sc-link ws-back">← All jobs</Link>
-      <div style={{ margin: "8px 0 20px" }}>
-        <div className="sc-eyebrow-admin">Agent job</div>
-        <h1 className="admin-title">{run ? RUN_LABELS[run.task_type] ?? "Job" : "Job"}</h1>
-      </div>
-
-      <div className="ws-panel" style={{ marginBottom: 16 }}>
+      <div className="job-head">
+        <div>
+          <div className="sc-eyebrow-admin">{run ? nameOf(run) : "Agent job"}</div>
+          <h1 className="admin-title">{run ? RUN_LABELS[run.task_type] ?? "Job" : "Job"}</h1>
+        </div>
         <TeamMemberPicker member={member} onChange={setMember} />
-        {error && <div className="sc-error" style={{ marginTop: 10 }}>{error}</div>}
       </div>
 
       {notFound ? (
@@ -76,7 +75,7 @@ function Job() {
       ) : !run ? (
         <p className="ws-help">Loading…</p>
       ) : (
-        <RunDetail run={run} onGrade={grade} canApply={canApply} member={member} onChanged={load} />
+        <RunDetail run={run} canApply={canApply} member={member} onChanged={load} />
       )}
     </>
   );

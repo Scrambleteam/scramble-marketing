@@ -1,13 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { AGENT_MODELS } from "@/lib/agent/models";
 import { TASK_INFO, TaskType } from "@/lib/agent/task-info";
-import { agentConfigured, runAgentTask } from "@/lib/agent/run";
+import { agentConfigured, startAgentTask } from "@/lib/agent/run";
 import { loadRunViews } from "@/lib/agent/runs-view";
 
-// One run reads a few pages and makes one Claude call; the Claude call stops itself at 55 seconds
+// The work runs after the response (see after()); its one Claude call stops itself at 55 seconds
 export const maxDuration = 60;
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/admin/agent/runs
- * Admin only. Body: { by, client_id, task_type, model }. Runs one job and saves it.
+ * Admin only. Body: { by, client_id, task_type, model }. Starts one job and returns it at once;
+ * the agent works in the background and the job page shows it finishing.
  */
 export async function POST(request: NextRequest) {
   const admin = await getAdminUser(request);
@@ -61,7 +62,8 @@ export async function POST(request: NextRequest) {
   if (!(input.task_type in TASK_INFO)) return NextResponse.json({ error: "Unknown job" }, { status: 400 });
   if (!(input.model in AGENT_MODELS)) return NextResponse.json({ error: "Unknown model" }, { status: 400 });
 
-  const result = await runAgentTask(input.client_id, input.task_type as TaskType, input.model, input.by);
+  const result = await startAgentTask(input.client_id, input.task_type as TaskType, input.model, input.by);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  after(result.work);
   return NextResponse.json({ run: result.run });
 }

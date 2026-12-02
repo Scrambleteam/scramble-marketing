@@ -6,7 +6,7 @@
 import { createAdminSupabaseClient } from "../supabase";
 
 const COLUMNS =
-  "id, created_at, scramble_user_id, task_type, model, prompt_version, status, input, output, error, input_tokens, output_tokens, cost_usd, duration_ms, run_by, verdict, verdict_by, verdict_note, scramble_users(company_name)";
+  "id, created_at, scramble_user_id, task_type, model, prompt_version, status, input, output, error, input_tokens, output_tokens, cost_usd, duration_ms, run_by, suggestion_id, verdict, verdict_by, verdict_note, scramble_users(company_name)";
 
 type ChangeRow = {
   agent_run_id: string; pr_url: string; pr_number: number; status: string; status_detail: string | null;

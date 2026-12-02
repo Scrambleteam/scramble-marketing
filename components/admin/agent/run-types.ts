@@ -33,7 +33,10 @@ export interface Run {
   error: string | null;
   cost_usd: number | null;
   duration_ms: number | null;
+  run_by: string | null;
+  suggestion_id: string | null;
   verdict: Verdict | null;
+  verdict_by: string | null;
   verdict_note: string | null;
   scramble_users: { company_name: string } | { company_name: string }[] | null;
 }
@@ -43,22 +46,51 @@ export const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB", { day:
 
 export type Tone = "action" | "wait" | "done" | "bad";
 
-/** Where a job is up to, in plain words. 'action' means it is waiting for one of us. */
-export function stageOf(run: Run, canApply: boolean): { label: string; tone: Tone; step: number } {
-  if (run.status === "running") return { label: "Agent is working", tone: "wait", step: 0 };
-  if (run.status === "failed") return { label: "Failed", tone: "bad", step: 0 };
+/** The five steps of a job, shown as a progress bar on the job page */
+export const STEPS = ["Agent working", "Check the proposal", "Build the preview", "Look at the preview", "Live"];
+
+/** A run still 'running' after this long has stopped (the background work timed out) */
+const STALE_MS = 4 * 60 * 1000;
+export const isStale = (run: Run) => run.status === "running" && Date.now() - new Date(run.created_at).getTime() > STALE_MS;
+
+export type Screen =
+  | "working"
+  | "failed"
+  | "review"
+  | "rejected"
+  | "approved_manual"
+  | "prepare"
+  | "building"
+  | "preview"
+  | "publishing"
+  | "live"
+  | "closed";
+
+/**
+ * Where a job is up to: the screen to show, the step on the progress bar (1 to 5),
+ * a plain label for the job list, and whether it is waiting for one of us ('action').
+ */
+export function stageOf(run: Run, canApply: boolean): { label: string; tone: Tone; step: number; screen: Screen } {
+  if (run.status === "running") {
+    return isStale(run)
+      ? { label: "The agent stopped", tone: "bad", step: 1, screen: "failed" }
+      : { label: "Agent is working", tone: "wait", step: 1, screen: "working" };
+  }
+  if (run.status === "failed") return { label: "Failed", tone: "bad", step: 1, screen: "failed" };
   const pr = run.pull_request;
   if (pr) {
     const s = pr.statuses;
-    if (s.verified) return { label: "Live", tone: "done", step: 6 };
-    if (s.merged || s.not_live) return { label: "Published, checking it's live", tone: "wait", step: 6 };
-    if (s.closed && !s.pr_open) return { label: "Closed without publishing", tone: "done", step: 6 };
-    if (s.pr_open && pr.preview_ready) return { label: "Preview ready: needs your approval", tone: "action", step: 5 };
-    if (s.pr_open) return { label: "Preview is being built", tone: "wait", step: 4 };
+    if (s.verified) return { label: "Live", tone: "done", step: 5, screen: "live" };
+    if (s.merged || s.not_live) return { label: "Going live", tone: "wait", step: 5, screen: "publishing" };
+    if (s.closed && !s.pr_open) return { label: "Closed without publishing", tone: "done", step: 4, screen: "closed" };
+    if (s.pr_open && pr.preview_ready) return { label: "Preview ready: look at it", tone: "action", step: 4, screen: "preview" };
+    if (s.pr_open) return { label: "Building the preview", tone: "wait", step: 3, screen: "building" };
   }
-  if (run.verdict === "rejected") return { label: "Rejected", tone: "done", step: 2 };
-  if (run.verdict) return canApply ? { label: "Approved: ready to prepare", tone: "action", step: 3 } : { label: "Approved (apply by hand)", tone: "done", step: 3 };
-  return { label: "Needs your review", tone: "action", step: 2 };
+  if (run.verdict === "rejected") return { label: "Rejected", tone: "done", step: 2, screen: "rejected" };
+  if (run.verdict) {
+    return canApply
+      ? { label: "Approved: build the preview", tone: "action", step: 3, screen: "prepare" }
+      : { label: "Approved (apply by hand)", tone: "done", step: 2, screen: "approved_manual" };
+  }
+  return { label: "Check the proposal", tone: "action", step: 2, screen: "review" };
 }
-
-export const STEPS = ["Agent's proposal", "Your review", "Prepare", "Preview", "Approve and publish", "Live"];

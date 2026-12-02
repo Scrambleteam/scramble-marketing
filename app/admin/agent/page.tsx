@@ -99,6 +99,14 @@ function AgentLab() {
     );
   const visible = inTab(tab);
 
+  // While anything is with the agent or a preview, keep the list up to date by itself
+  const anyWaiting = staged.some(({ stage }) => stage.tone === "wait");
+  useEffect(() => {
+    if (!anyWaiting) return;
+    const t = setInterval(load, 8000);
+    return () => clearInterval(t);
+  }, [anyWaiting]);
+
   const start = async () => {
     if (!member) return setError("Choose who you are first.");
     if (!client) return setError("Choose a client.");
@@ -111,7 +119,7 @@ function AgentLab() {
     });
     const data = await res.json().catch(() => ({}));
     setRunning(false);
-    if (!res.ok) return setError(data.error || "The run didn't finish. It may have timed out; try again.");
+    if (!res.ok) return setError(data.error || "Couldn't start the job. Try again.");
     router.push(`/admin/agent/${data.run.id}`);
   };
 
@@ -146,7 +154,7 @@ function AgentLab() {
             <select className="sc-input" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model">
               {Object.entries(AGENT_MODELS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
             </select>
-            <button className="agency-btn-primary" onClick={start} disabled={running || !configured}>{running ? "Working… up to a minute" : "Start"}</button>
+            <button className="agency-btn-primary" onClick={start} disabled={running || !configured}>{running ? "Starting…" : "Start"}</button>
           </div>
           <p className="ws-help">{TASK_INFO[task].help} It works from the client&apos;s latest website audit, so run an audit first. Jobs from the worker inbox appear here too.</p>
           <TeamMemberPicker member={member} onChange={setMember} />
