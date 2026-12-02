@@ -58,6 +58,7 @@ export const DIRECTORIES: Directory[] = [
 
 export const LISTING_STATUSES = {
   not_started: "Not started",
+  already_listed: "Already listed",
   in_progress: "In progress",
   submitted: "Submitted",
   verifying: "Waiting for verification",
@@ -84,9 +85,10 @@ export const PROFILE_FIELDS: { key: string; label: string; hint?: string; max: n
 
 /** The phases of the backlinks worker, shown on the tab so everyone can see the plan */
 export const PHASES = [
-  { n: 0, title: "Foundations", status: "done" as const, text: "This tab: one approved set of business details, and a checklist of UK directories with their status." },
-  { n: 1, title: "Listings", status: "next" as const, text: "The agent writes the descriptions and prepares each directory's fields to copy in. Google Business Profile through its API once approved. A weekly check that live listings still exist and show the right details." },
-  { n: 2, title: "Listings service", status: "later" as const, text: "If we sign up to a listings service (Yext, Semrush Listing Management or BrightLocal), connect it so one set of details reaches most of the directories automatically." },
-  { n: 3, title: "Earned links", status: "later" as const, text: "Find sites that link to competitors but not the client (needs a link data tool), and journalist requests. The agent drafts each pitch; the team approves every one before it's sent." },
-  { n: 4, title: "Tracking and reporting", status: "later" as const, text: "Check new links are live, flag lost ones, and add approved wins to the client's reports." },
+  { n: 0, title: "Foundations", status: "done" as const, text: "This tab: one approved set of business details, and a checklist of UK directories with their status. Each directory is checked for an existing listing first, so nothing is duplicated." },
+  { n: 1, title: "Link record and weekly checks", status: "next" as const, text: "Every backlink and every outreach attempt recorded in one place: linking page, domain, quality, dofollow or nofollow, anchor text and status. A weekly check flags new and lost links." },
+  { n: 2, title: "Opportunity research", status: "later" as const, text: "Find relevant, good-quality sites (competitor links, local and trade sites, journalist requests) and the right contact. Needs one link data tool (Semrush or Ahrefs)." },
+  { n: 3, title: "Outreach", status: "later" as const, text: "The agent drafts each pitch; the team approves every one. Then it sends from a dedicated Scramble mailbox, follows up at most once or twice, tracks replies and flags conversations that need a person." },
+  { n: 4, title: "Listings automation", status: "later" as const, text: "Google Business Profile through its API first, then a listings service so one set of details reaches most directories automatically." },
+  { n: 5, title: "Monthly backlink report", status: "later" as const, text: "Linking URL, quality, dofollow or nofollow, anchor text, new and lost links, referring domains. Approved by the team before it reaches the client." },
 ];

@@ -141,7 +141,7 @@ export default function BacklinksTab({
             ))}
           </ol>
         ) : (
-          <p className="ws-help">Phase 0 (this tab) is built. Next: the agent prepares each listing, Google through its API, and a weekly check of live listings.</p>
+          <p className="ws-help">Phase 0 (this tab) is built. Next: a record of every backlink and outreach attempt, with a weekly check for new and lost links.</p>
         )}
       </div>
 
@@ -192,8 +192,9 @@ export default function BacklinksTab({
       <div className="ws-panel">
         <div className="bl-head">
           <h2 className="ws-panel-title">Directories</h2>
-          <span className="ws-help">{counts.live} live · {inProgress} in progress · {counts.not_started} to do</span>
+          <span className="ws-help">{counts.live + counts.already_listed} live · {inProgress} in progress · {counts.not_started} to do</span>
         </div>
+        <p className="ws-help bl-check">Check first: search each site for the business before submitting. If it&apos;s already there, choose &quot;Already listed&quot; and paste the link, so we claim and correct that listing instead of creating a duplicate.</p>
         <div className="bl-legend">
           {(Object.keys(AUTOMATION) as (keyof typeof AUTOMATION)[]).map((a) => (
             <span key={a} title={AUTOMATION[a].help}><span className={`bl-auto ${a}`}>{AUTOMATION[a].label}</span> {AUTOMATION[a].help}</span>
@@ -219,10 +220,10 @@ export default function BacklinksTab({
                   <select className="sc-input" value={status} disabled={busy === d.key} onChange={(e) => saveListing(d.key, { status: e.target.value as ListingStatus })} aria-label={`${d.name} status`}>
                     {(Object.keys(LISTING_STATUSES) as ListingStatus[]).map((s) => <option key={s} value={s}>{LISTING_STATUSES[s]}</option>)}
                   </select>
-                  {(status === "live" || status === "submitted" || status === "verifying") && (
+                  {(status === "live" || status === "already_listed" || status === "submitted" || status === "verifying") && (
                     <input
                       className="sc-input"
-                      placeholder="Link to the listing"
+                      placeholder={status === "already_listed" ? "Link to the existing listing" : "Link to the listing"}
                       defaultValue={l?.listing_url ?? ""}
                       onBlur={(e) => e.target.value.trim() !== (l?.listing_url ?? "") && saveListing(d.key, { listing_url: e.target.value.trim() || null })}
                     />
@@ -276,7 +277,8 @@ export const BACKLINKS_STYLES = `
   .bl-auto.also { background: white; border: 1px solid rgba(122,178,255,0.3); color: #8a97ab; }
   .bl-auto.top { background: #16243a; color: white; }
   .bl-state { display: flex; flex-direction: column; gap: 6px; }
-  .bl-row.live .bl-name::after { content: " ✓"; color: #1a8a4f; }
+  .bl-row.live .bl-name::after, .bl-row.already_listed .bl-name::after { content: " ✓"; color: #1a8a4f; }
+  .bl-check { margin: 0 0 10px; }
   .bl-row.not_suitable { opacity: 0.55; }
   @media (max-width: 680px) { .bl-row { grid-template-columns: 1fr; } }
 `;

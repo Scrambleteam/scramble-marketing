@@ -3,7 +3,6 @@
 -- approved by the team and copied identically to every directory, and the status of
 -- each directory listing. The directory list itself lives in code
 -- (lib/backlinks/directories.ts). INTERNAL ONLY; service role only.
--- NOT YET APPLIED: pending review.
 
 create table if not exists client_listing_profiles (
   scramble_user_id uuid primary key references scramble_users(id) on delete cascade,
@@ -20,7 +19,7 @@ create table if not exists client_listings (
   scramble_user_id uuid not null references scramble_users(id) on delete cascade,
   directory text not null,
   status text not null default 'not_started'
-    check (status in ('not_started', 'in_progress', 'submitted', 'verifying', 'live', 'not_suitable')),
+    check (status in ('not_started', 'already_listed', 'in_progress', 'submitted', 'verifying', 'live', 'not_suitable')),
   listing_url text,
   note text,
   updated_by text,
