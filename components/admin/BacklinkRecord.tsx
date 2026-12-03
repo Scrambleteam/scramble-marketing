@@ -41,6 +41,8 @@ export default function BacklinkRecord({ clientId, member }: { clientId: string;
   const [newLink, setNewLink] = useState({ source_url: "", origin: "earned" as LinkOrigin, quality: "" as Quality | "", note: "" });
   const [newOutreach, setNewOutreach] = useState({ site_url: "", contact: "", channel: "email" as Channel, pitch: "" });
   const [wonUrl, setWonUrl] = useState<Record<string, string>>({});
+  const [edits, setEdits] = useState<Record<string, { subject: string; body: string }>>({});
+  const [openEmail, setOpenEmail] = useState<Record<string, boolean>>({});
 
   const load = () =>
     authFetch(`/api/admin/clients/${clientId}/backlinks/record`)
@@ -197,11 +199,11 @@ export default function BacklinkRecord({ clientId, member }: { clientId: string;
       <div className="ws-panel">
         <div className="bl-head">
           <h2 className="ws-panel-title">Outreach log</h2>
-          <span className="ws-help">{outreach.filter((o) => o.status === "replied").length} waiting for a person · {outreach.filter((o) => o.status === "won").length} won</span>
+          <span className="ws-help">{outreach.filter((o) => o.status === "drafted" && o.body).length} drafts to check · {outreach.filter((o) => o.status === "replied").length} waiting for a person · {outreach.filter((o) => o.status === "won").length} won</span>
         </div>
         <p className="ws-help">
-          Every approach to a site, whatever the outcome. For now we send by hand and record it here; later the agent drafts and sends from the
-          Scramble outreach mailbox after the team approves. At most {MAX_FOLLOW_UPS} follow-ups per site.
+          Every approach to a site, whatever the outcome. Pitches the agent writes appear here as drafts: edit and approve each one, send it by
+          hand for now, then mark it sent. Later the agent sends approved pitches from the Scramble outreach mailbox. At most {MAX_FOLLOW_UPS} follow-ups per site.
         </p>
 
         <div className="br-form">
@@ -227,9 +229,66 @@ export default function BacklinkRecord({ clientId, member }: { clientId: string;
                     <span className="bl-auto also">{CHANNELS[o.channel]}{o.contact ? ` · ${o.contact}` : ""}</span>
                     {o.follow_ups > 0 && <span className="bl-auto also">{o.follow_ups} follow-up{o.follow_ups === 1 ? "" : "s"}</span>}
                   </div>
-                  {o.pitch && <small>“{o.pitch}”</small>}
+                  {o.pitch && !o.body && <small>“{o.pitch}”</small>}
+                  {o.body && o.status === "drafted" && (() => {
+                    const e = edits[o.id] ?? { subject: o.subject ?? "", body: o.body };
+                    const changed = e.subject !== (o.subject ?? "") || e.body !== o.body;
+                    return (
+                      <div className="br-draft">
+                        <label>Subject<input className="sc-input" value={e.subject} onChange={(ev) => setEdits({ ...edits, [o.id]: { ...e, subject: ev.target.value } })} /></label>
+                        <label>Message<textarea className="sc-input" rows={10} value={e.body} onChange={(ev) => setEdits({ ...edits, [o.id]: { ...e, body: ev.target.value } })} /></label>
+                        <div className="br-draft-actions">
+                          {changed && (
+                            <button className="agency-btn-ghost" disabled={busy !== null} onClick={async () => { if (await post({ action: "edit_draft", outreach_id: o.id, ...e }, o.id)) setEdits((prev) => { const next = { ...prev }; delete next[o.id]; return next; }); }}>
+                              Save edits
+                            </button>
+                          )}
+                          <button
+                            className="agency-btn-primary bl-approve"
+                            disabled={busy !== null || changed}
+                            title={changed ? "Save your edits first" : undefined}
+                            onClick={() => post({ action: "approve_draft", outreach_id: o.id }, o.id)}
+                          >
+                            {busy === o.id ? "Saving…" : "Approve this pitch"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  {o.body && o.status !== "drafted" && (
+                    <>
+                      {o.status !== "approved" && (
+                        <button className="bl-link br-toggle" onClick={() => setOpenEmail({ ...openEmail, [o.id]: !openEmail[o.id] })}>
+                          {openEmail[o.id] ? "Hide the email" : "Show the email"}
+                        </button>
+                      )}
+                      {(openEmail[o.id] || o.status === "approved") && (
+                        <div className="br-email">
+                          <strong>{o.subject}</strong>
+                          <pre>{o.body}</pre>
+                        </div>
+                      )}
+                      {o.status === "approved" && (
+                        <div className="br-draft-actions">
+                          <button
+                            className="agency-btn-ghost"
+                            onClick={() => navigator.clipboard?.writeText(`${o.subject}\n\n${o.body}`).then(() => setMessage(`Copied the pitch for ${o.site_domain}. Send it, then mark it sent.`))}
+                          >
+                            Copy email
+                          </button>
+                          <button className="agency-btn-primary" disabled={busy !== null} onClick={() => post({ action: "update_outreach", outreach_id: o.id, status: "sent" }, o.id)}>
+                            I&apos;ve sent it
+                          </button>
+                          <button className="bl-link" disabled={busy !== null} onClick={() => post({ action: "edit_draft", outreach_id: o.id, subject: o.subject, body: o.body }, o.id)}>
+                            Back to draft
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                   <small>
-                    Added by {o.created_by} {day(o.created_at)}
+                    {o.body ? "Drafted by the agent for" : "Added by"} {o.created_by} {day(o.created_at)}
+                    {o.approved_by ? ` · approved by ${o.approved_by}` : ""}
                     {o.sent_at ? ` · sent ${day(o.sent_at)}` : ""}
                     {o.last_contact_at && o.last_contact_at !== o.sent_at ? ` · last contact ${day(o.last_contact_at)}` : ""}
                   </small>
@@ -243,9 +302,15 @@ export default function BacklinkRecord({ clientId, member }: { clientId: string;
                   )}
                 </div>
                 <div className="br-side">
-                  <select className="sc-input" value={o.status} disabled={busy !== null} onChange={(e) => post({ action: "update_outreach", outreach_id: o.id, status: e.target.value as OutreachStatus }, o.id)} aria-label="Outreach status">
-                    {(Object.keys(OUTREACH_STATUSES) as OutreachStatus[]).map((s) => <option key={s} value={s}>{OUTREACH_STATUSES[s]}</option>)}
-                  </select>
+                  {o.body && (o.status === "drafted" || o.status === "approved") ? (
+                    <small>{o.status === "drafted" ? "Check and approve the pitch before sending." : "Approved. Send it, then press “I've sent it”."}</small>
+                  ) : (
+                    <select className="sc-input" value={o.status} disabled={busy !== null} onChange={(e) => post({ action: "update_outreach", outreach_id: o.id, status: e.target.value as OutreachStatus }, o.id)} aria-label="Outreach status">
+                      {(Object.keys(OUTREACH_STATUSES) as OutreachStatus[])
+                        .filter((s) => s !== "approved" || o.body)
+                        .map((s) => <option key={s} value={s}>{OUTREACH_STATUSES[s]}</option>)}
+                    </select>
+                  )}
                   {o.sent_at && (o.status === "sent" || o.status === "no_reply") && (
                     <button className="bl-link" disabled={busy !== null || o.follow_ups >= MAX_FOLLOW_UPS} onClick={() => post({ action: "follow_up", outreach_id: o.id }, o.id)}>
                       {o.follow_ups >= MAX_FOLLOW_UPS ? "No more follow-ups" : "Followed up today"}
@@ -286,6 +351,15 @@ export const RECORD_STYLES = `
   .br-status.o-sent { background: rgba(74,158,255,0.14); color: #2d7fe0; }
   .br-row.lost .bl-name { color: #a5281b; }
   .br-won { display: flex; gap: 8px; margin-top: 4px; }
+  .br-draft { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 12px; border-radius: 12px; background: #fffaf0; border: 1px solid #f3dfb2; }
+  .br-draft label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: #4a5a72; }
+  .br-draft textarea { font-family: inherit; line-height: 1.5; }
+  .br-draft-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .br-email { margin-top: 4px; padding: 10px 12px; border-radius: 10px; background: rgba(122,178,255,0.06); font-size: 13px; color: #16243a; }
+  .br-email pre { white-space: pre-wrap; font-family: inherit; margin: 6px 0 0; line-height: 1.5; }
+  .br-toggle { align-self: flex-start; font-size: 13px; }
+  .br-status.o-approved { background: #ddf3e6; color: #17653a; }
+  .br-status.o-drafted { background: #fdf0d5; color: #8a5a00; }
   .br-won .sc-input { flex: 1; }
   @media (max-width: 680px) { .br-row, .br-form { grid-template-columns: 1fr; } .br-form .full { grid-column: auto; } }
 `;
