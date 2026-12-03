@@ -87,8 +87,8 @@ export const PROFILE_FIELDS: { key: string; label: string; hint?: string; max: n
 export const PHASES = [
   { n: 0, title: "Foundations", status: "done" as const, text: "This tab: one approved set of business details, and a checklist of UK directories with their status. Each directory is checked for an existing listing first, so nothing is duplicated." },
   { n: 1, title: "Link record and weekly checks", status: "done" as const, text: "Every backlink and every outreach attempt recorded in one place: linking page, domain, quality, dofollow or nofollow, anchor text and status. A weekly check flags new and lost links." },
-  { n: 2, title: "Opportunity research", status: "next" as const, text: "Find relevant, good-quality sites (competitor links, local and trade sites, journalist requests) and the right contact. Needs one link data tool (Semrush or Ahrefs)." },
-  { n: 3, title: "Outreach", status: "later" as const, text: "The agent drafts each pitch; the team approves every one. Then it sends from a dedicated Scramble mailbox, follows up at most once or twice, tracks replies and flags conversations that need a person." },
+  { n: 2, title: "Opportunity research", status: "next" as const, text: "The agent searches the web for relevant local, trade and community sites and their published contact; the team approves each one. Competitor link gaps come once we choose a link data tool (Semrush or Ahrefs)." },
+  { n: 3, title: "Outreach", status: "later" as const, text: "The agent drafts each pitch and the team approves every one (built: sent by hand for now). Then it sends from a dedicated Scramble mailbox, follows up at most once or twice, tracks replies and flags conversations that need a person." },
   { n: 4, title: "Listings automation", status: "later" as const, text: "Google Business Profile through its API first, then a listings service so one set of details reaches most directories automatically." },
   { n: 5, title: "Monthly backlink report", status: "later" as const, text: "Linking URL, quality, dofollow or nofollow, anchor text, new and lost links, referring domains. Approved by the team before it reaches the client." },
 ];

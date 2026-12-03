@@ -21,11 +21,12 @@ export async function spentThisMonth(): Promise<number> {
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
   const supabase = createAdminSupabaseClient();
-  const [{ data }, { data: fb }] = await Promise.all([
+  const [{ data }, { data: fb }, { data: bl }] = await Promise.all([
     supabase.from("agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
     supabase.from("agent_feedback").select("cost_usd").gte("created_at", start.toISOString()),
+    supabase.from("backlink_agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
   ]);
-  return [...(data ?? []), ...(fb ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+  return [...(data ?? []), ...(fb ?? []), ...(bl ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
 }
 
 export interface AgentRunRow {

@@ -12,7 +12,7 @@ const UUID_RE = /^[0-9a-f-]{36}$/i;
 const LINK_COLUMNS =
   "id, source_url, source_domain, origin, directory, outreach_id, quality, status, target_url, anchor_text, rel, first_live_at, lost_at, last_checked_at, check_result, note, added_by, created_at";
 const OUTREACH_COLUMNS =
-  "id, site_url, site_domain, contact, channel, pitch, status, follow_ups, sent_at, last_contact_at, note, created_by, created_at, updated_by, updated_at";
+  "id, site_url, site_domain, contact, channel, pitch, status, follow_ups, sent_at, last_contact_at, note, created_by, created_at, updated_by, updated_at, prospect_id, subject, body, approved_by, approved_at";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
 
@@ -56,6 +56,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  *   update_outreach { outreach_id, status?, contact?, note? }
  *   follow_up       { outreach_id }                             counts a follow-up (two at most)
  *   won_link        { outreach_id, source_url }                 marks it won and records the link
+ *   edit_draft      { outreach_id, subject, body }              edit an agent draft (clears its approval)
+ *   approve_draft   { outreach_id }                             approve a draft so it can be sent
+ *
+ * An agent draft can't be marked sent (or anything after) until it is approved.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const admin = await getAdminUser(request);
@@ -131,13 +135,38 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
     }
 
+    case "edit_draft":
+    case "approve_draft": {
+      if (!UUID_RE.test(input.outreach_id ?? "")) return bad("Unknown outreach");
+      const patch: Record<string, unknown> = { updated_by: input.by, updated_at: now };
+      if (input.action === "edit_draft") {
+        const subject = text(input.subject, 150);
+        const body = text(input.body, 3000);
+        if (!subject || !body) return bad("The draft needs a subject and a message");
+        Object.assign(patch, { subject, body, approved_by: null, approved_at: null, status: "drafted" });
+      } else {
+        Object.assign(patch, { approved_by: input.by, approved_at: now, status: "approved" });
+      }
+      const { data, error } = await supabase
+        .from("client_outreach")
+        .update(patch)
+        .eq("id", input.outreach_id)
+        .eq("scramble_user_id", id)
+        .not("body", "is", null)
+        .in("status", ["drafted", "approved"])
+        .select("id");
+      if (error) return bad("Couldn't save", 500);
+      if (!data?.length) return bad("Only unsent drafts can be changed");
+      return NextResponse.json({ ok: true });
+    }
+
     case "update_outreach":
     case "follow_up":
     case "won_link": {
       if (!UUID_RE.test(input.outreach_id ?? "")) return bad("Unknown outreach");
       const { data: row } = await supabase
         .from("client_outreach")
-        .select("id, status, follow_ups, sent_at")
+        .select("id, status, follow_ups, sent_at, body, approved_at")
         .eq("id", input.outreach_id)
         .eq("scramble_user_id", id)
         .maybeSingle();
@@ -150,14 +179,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         patch.follow_ups = row.follow_ups + 1;
         patch.last_contact_at = now;
       } else if (input.action === "won_link") {
+        if (row.body && !row.approved_at) return bad("Approve the draft before it's sent");
         const result = await addLink(input.source_url, "outreach", { outreach_id: row.id });
         if (!result.ok) return result;
         patch.status = "won";
       } else {
         if ("status" in input) {
           if (!(input.status in OUTREACH_STATUSES)) return bad("Unknown status");
+          if (row.body && !row.approved_at && input.status !== "drafted") return bad("Approve the draft before it's sent");
+          if (input.status === "approved" && !row.body) return bad("Only agent drafts are approved");
           patch.status = input.status;
-          if (input.status !== "drafted" && !row.sent_at) {
+          if (input.status !== "drafted" && input.status !== "approved" && !row.sent_at) {
             patch.sent_at = now;
             patch.last_contact_at = now;
           }

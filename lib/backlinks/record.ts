@@ -24,6 +24,7 @@ export type Rel = keyof typeof REL_LABELS;
 
 export const OUTREACH_STATUSES = {
   drafted: "Drafted",
+  approved: "Approved: ready to send",
   sent: "Sent",
   replied: "Replied: needs a person",
   won: "Won a link",
@@ -75,6 +76,60 @@ export interface Outreach {
   created_at: string;
   updated_by: string | null;
   updated_at: string;
+  prospect_id: string | null;
+  subject: string | null;
+  body: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+}
+
+export const PROSPECT_KINDS = {
+  local_news: "Local news",
+  roundup: "Local round-up or guide",
+  association: "Association or chamber",
+  supplier_partner: "Supplier or partner",
+  community: "Community, charity or sponsorship",
+  industry: "Industry or trade site",
+  blog: "Blog",
+  other: "Other",
+} as const;
+export type ProspectKind = keyof typeof PROSPECT_KINDS;
+
+export const PROSPECT_STATUSES = {
+  suggested: "Suggested",
+  approved: "Approved",
+  rejected: "Rejected",
+  drafted: "Pitch drafted",
+} as const;
+export type ProspectStatus = keyof typeof PROSPECT_STATUSES;
+
+export interface Prospect {
+  id: string;
+  site_url: string;
+  site_domain: string;
+  name: string;
+  kind: ProspectKind;
+  reason: string;
+  angle: string | null;
+  quality: Quality;
+  contact: string | null;
+  contact_url: string | null;
+  status: ProspectStatus;
+  source: "agent" | "manual" | "link_tool";
+  decided_by: string | null;
+  decided_at: string | null;
+  reject_reason: string | null;
+  created_at: string;
+}
+
+export interface ResearchRun {
+  id: string;
+  status: "running" | "done" | "failed";
+  result_count: number;
+  error: string | null;
+  run_by: string | null;
+  created_at: string;
+  finished_at: string | null;
 }
 
 /** example.co.uk from https://www.example.co.uk/page */
