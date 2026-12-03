@@ -128,7 +128,9 @@ export async function findPreview(repo: Repo, prNumber: number, headSha: string)
     for (const c of [...comments].reverse()) {
       if (!/vercel/i.test(c.user?.login || "")) continue;
       const url = (c.body || "").match(/https:\/\/[a-z0-9.-]+\.vercel\.app[^\s)"'|<>]*/i)?.[0];
-      if (url && PREVIEW_HOST.test(url)) return { url, ready: /ready/i.test(c.body || "") };
+      // Some sites build more than one preview (one per Vercel project) and the comment lists them all:
+      // only call it ready once nothing in it is still building, queued or failed
+      if (url && PREVIEW_HOST.test(url)) return { url, ready: /ready/i.test(c.body || "") && !/building|queued|initializing|error|failed|canceled/i.test(c.body || "") };
     }
   } catch {
     // no preview found
