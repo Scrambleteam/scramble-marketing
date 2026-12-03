@@ -2,7 +2,6 @@
 -- The agent researches link opportunities on the public web; the team approves or
 -- rejects each one; the agent drafts a pitch for approved ones; the team edits and
 -- approves the draft before anything is sent. INTERNAL ONLY; service role only.
--- NOT YET APPLIED: pending review.
 
 create table if not exists client_prospects (
   id uuid primary key default gen_random_uuid(),
