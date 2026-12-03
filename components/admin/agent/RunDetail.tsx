@@ -249,7 +249,7 @@ export default function RunDetail({
 
   // ---------- pieces ----------
 
-  // The approved searches the agent was asked to target on a page (titles job)
+  // The approved searches the agent was asked to target on a page (titles and descriptions jobs)
   const targetsFor = (url: string | undefined) => {
     const t = run.input?.pages?.find((p) => p.url === url)?.targetKeywords;
     if (!t?.length) return null;
