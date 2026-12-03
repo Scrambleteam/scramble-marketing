@@ -31,6 +31,8 @@ export async function verifySiteChanges(clientId: string): Promise<VerifySummary
 
   const summary: VerifySummary = { checked: 0, merged: 0, verified: 0, notLive: 0, closed: 0 };
   const prState = new Map<number, Awaited<ReturnType<typeof getPullRequest>>>();
+  // One preview lookup per pull request, so every change in it gets the same answer
+  const previews = new Map<number, Awaited<ReturnType<typeof findPreview>>>();
   const livePages = new Map<string, cheerio.CheerioAPI | null>();
   const liveRaw = new Map<string, string>();
 
@@ -42,7 +44,8 @@ export async function verifySiteChanges(clientId: string): Promise<VerifySummary
     if (!pr.merged) {
       if (pr.state === "open") {
         // Look for the preview of this change (a copy of the live site with it applied)
-        const preview = await findPreview(repo, c.pr_number, pr.headSha);
+        if (!previews.has(c.pr_number)) previews.set(c.pr_number, await findPreview(repo, c.pr_number, pr.headSha));
+        const preview = previews.get(c.pr_number)!;
         await supabase
           .from("site_changes")
           .update({

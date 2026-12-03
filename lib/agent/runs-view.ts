@@ -34,6 +34,8 @@ export async function loadRunViews(opts: { id?: string; limit?: number }) {
   const byRun = new Map<string, { pr_url: string; pr_number: number; preview_url: string | null; preview_ready: boolean; status_detail: string | null; published_by: string | null; published_at: string | null; statuses: Record<string, number>; items: { kind: string; page_url: string; before: string | null; after: string; status: string }[] }>();
   for (const c of changes) {
     const e = byRun.get(c.agent_run_id) ?? { pr_url: c.pr_url, pr_number: c.pr_number, preview_url: c.preview_url, preview_ready: !!c.preview_sha, status_detail: c.status_detail, published_by: c.published_by, published_at: c.published_at, statuses: {}, items: [] };
+    // Ready only when every change in the pull request has a preview built from it
+    if (!c.preview_sha && c.status === "pr_open") e.preview_ready = false;
     e.statuses[c.status] = (e.statuses[c.status] ?? 0) + 1;
     e.items.push({ kind: c.task_type, page_url: c.page_url, before: c.before_text, after: c.after_text, status: c.status });
     byRun.set(c.agent_run_id, e);
