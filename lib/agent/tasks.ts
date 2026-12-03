@@ -10,7 +10,7 @@ import { auditFetch } from "../site-audit/fetch";
 import { approvedKeywordsForAgent } from "../keywords";
 
 // v2: titles job is given the team's approved target searches (keyword + UK volume only)
-export const PROMPT_VERSION = "v2";
+export const PROMPT_VERSION = "v3";
 
 export { TASK_INFO } from "./task-info";
 export type { TaskType } from "./task-info";
@@ -176,27 +176,7 @@ export async function buildInput(task: TaskType, clientId: string): Promise<Task
   const client = await clientFacts(clientId, audit.startUrl);
 
   if (task === "meta_titles") {
-    // The team's approved searches, grouped by the page they should be targeted by
-    const approved = await approvedKeywordsForAgent(clientId);
-    const byPage = new Map<string, TargetKeyword[]>();
-    const otherKeywords: TargetKeyword[] = [];
-    for (const k of approved) {
-      const target = { keyword: k.keyword, monthlySearches: k.monthlySearches };
-      if (!k.targetPage) {
-        otherKeywords.push(target);
-        continue;
-      }
-      let key: string;
-      try {
-        key = pageKey(new URL(k.targetPage, audit.startUrl).toString());
-      } catch {
-        otherKeywords.push(target);
-        continue;
-      }
-      byPage.set(key, [...(byPage.get(key) ?? []), target]);
-    }
-    for (const list of byPage.values()) list.sort((a, b) => (b.monthlySearches ?? 0) - (a.monthlySearches ?? 0));
-
+    const { byPage, otherKeywords } = await keywordTargets(clientId, audit.startUrl);
     const picked = pickPages(
       audit.rows,
       (r, dupes) => {
@@ -216,18 +196,23 @@ export async function buildInput(task: TaskType, clientId: string): Promise<Task
   }
 
   if (task === "meta_descriptions") {
+    const { byPage, otherKeywords } = await keywordTargets(clientId, audit.startUrl);
     const picked = pickPages(
       audit.rows,
       (r, dupes) => {
         if (!r.meta_description) return "missing description";
         if (dupes.has(r.meta_description.toLowerCase())) return "duplicate description";
+        const targets = byPage.get(pageKey(r.url));
+        if (targets?.length && !r.meta_description.toLowerCase().includes(targets[0].keyword)) return `doesn't mention the approved search "${targets[0].keyword}"`;
         if (r.meta_description.length > 160) return "description too long";
+        if (r.meta_description.length < 70) return "description too short";
         return null;
       },
       (r) => r.meta_description
     );
-    if (picked.length === 0) return { error: "No meta descriptions need work in the latest audit." };
-    return { client, pages: await facts(picked) };
+    if (picked.length === 0) return { error: "No meta descriptions need work in the latest audit, and every page with an approved search already mentions it in its description." };
+    const pages = (await facts(picked)).map((p) => ({ ...p, targetKeywords: byPage.get(pageKey(p.url)) }));
+    return { client, pages, ...(otherKeywords.length ? { otherKeywords: otherKeywords.slice(0, 15) } : {}) };
   }
 
   // alt_text
@@ -242,6 +227,30 @@ export async function buildInput(task: TaskType, clientId: string): Promise<Task
   }
   if (images.length === 0) return { error: "The images without alt text couldn't be read (they may not be jpeg, png, gif or webp)." };
   return { client, images };
+}
+
+/** The team's approved searches, grouped by the page they should be targeted by (main one first) */
+async function keywordTargets(clientId: string, startUrl: string): Promise<{ byPage: Map<string, TargetKeyword[]>; otherKeywords: TargetKeyword[] }> {
+  const approved = await approvedKeywordsForAgent(clientId);
+  const byPage = new Map<string, TargetKeyword[]>();
+  const otherKeywords: TargetKeyword[] = [];
+  for (const k of approved) {
+    const target = { keyword: k.keyword, monthlySearches: k.monthlySearches };
+    if (!k.targetPage) {
+      otherKeywords.push(target);
+      continue;
+    }
+    let key: string;
+    try {
+      key = pageKey(new URL(k.targetPage, startUrl).toString());
+    } catch {
+      otherKeywords.push(target);
+      continue;
+    }
+    byPage.set(key, [...(byPage.get(key) ?? []), target]);
+  }
+  for (const list of byPage.values()) list.sort((a, b) => (b.monthlySearches ?? 0) - (a.monthlySearches ?? 0));
+  return { byPage, otherKeywords };
 }
 
 async function facts(picked: { row: AuditRow; problem: string }[]): Promise<PageFacts[]> {
@@ -377,7 +386,7 @@ export function buildMessage(task: TaskType, input: TaskInput): ContentBlock[] {
   if (task === "meta_descriptions") {
     return [{
       type: "text",
-      text: `${client}\n\nWrite a meta description for each page below: 120 to 155 characters, written to make someone want to click, with a gentle call to action where it fits, and different on every page. Return one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
+      text: `${client}\n\nWrite a meta description for each page below: 120 to 155 characters, written to make someone want to click, with a gentle call to action where it fits, and different on every page.\n\nSome pages list target searches the team has approved. For those, include the main target search once, worded naturally, ideally in the first half: Google shows the words that match a search in bold, which helps people choose the result. You may work in a second target search only if it reads naturally; never list searches or repeat words. If the page's content doesn't really cover that search, don't force it: write the best honest description, set confidence to "low" and say in the reasoning that the page may need content for that search. In your reasoning, say which target search the description uses.${input.otherKeywords?.length ? `\n\nOther searches the team has approved for this site (no page chosen yet). Use one only where it clearly fits a page: ${input.otherKeywords.map((k) => `"${k.keyword}" (${volume(k)})`).join("; ")}` : ""}\n\nReturn one item per page, using its exact URL.\n\n${pagesBlock(input.pages ?? [])}`,
     }];
   }
   const blocks: ContentBlock[] = [{
