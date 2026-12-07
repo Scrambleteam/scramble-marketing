@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
+import { refreshReportNumbers } from "@/lib/reports/monthly";
 import { cleanContent, cleanSocial, monthPeriods, ReportData } from "@/lib/reports/types";
+
+// "refresh" re-reads Search Console and GA4
+export const maxDuration = 60;
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const COLUMNS = "id, month, status, data, content, facts, model, cost_usd, generated_at, generated_by, updated_at, updated_by, published_at, published_by";
@@ -30,6 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * Admin only. Body is one of:
  *   { by, content }               save edits (a published report stays published)
  *   { by, social }                save the social numbers typed in by the team
+ *   { by, action: "refresh" }     re-read the numbers and charts, keeping the words
  *   { by, action: "publish" }     the client can now see it
  *   { by, action: "unpublish" }   hide it from the client again
  */
@@ -43,6 +48,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const now = new Date().toISOString();
   let patch: Record<string, unknown>;
+  if (input.action === "refresh") {
+    const result = await refreshReportNumbers(id, reportId);
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ ok: true, report: { data: result.data } });
+  }
   if (input.action === "publish") {
     const { data: current } = await createAdminSupabaseClient().from("monthly_reports").select("content").eq("id", reportId).eq("scramble_user_id", id).maybeSingle();
     const ok = cleanContent(current?.content);
@@ -56,14 +66,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const supabase = createAdminSupabaseClient();
     const { data: current } = await supabase.from("monthly_reports").select("month, data").eq("id", reportId).eq("scramble_user_id", id).maybeSingle();
     if (!current) return NextResponse.json({ error: "Report not found" }, { status: 404 });
-    // Last month's numbers come from last month's report, when there is one
+    // Last month's numbers, and the history for the growth chart, come from earlier reports
     const lastMonth = monthPeriods(current.month).previous.start.slice(0, 7);
-    const { data: before } = await supabase.from("monthly_reports").select("data").eq("scramble_user_id", id).eq("month", lastMonth).maybeSingle();
-    const prior = (before?.data as ReportData | null)?.social ?? [];
+    const { data: earlier } = await supabase
+      .from("monthly_reports")
+      .select("month, data")
+      .eq("scramble_user_id", id)
+      .lt("month", current.month)
+      .order("month", { ascending: true })
+      .limit(24);
     for (const s of social) {
-      const p = prior.find((x) => x.platform === s.platform);
+      const rows = (earlier ?? [])
+        .map((r) => ({ month: r.month as string, stat: ((r.data as ReportData | null)?.social ?? []).find((x) => x.platform === s.platform) }))
+        .filter((r) => r.stat);
+      const p = rows.find((r) => r.month === lastMonth)?.stat;
       s.previousFollowers = s.startedThisMonth ? 0 : p?.followers ?? null;
       s.previousViews = s.startedThisMonth ? 0 : p?.views ?? null;
+      s.history = s.startedThisMonth ? [] : rows.map((r) => ({ month: r.month, followers: r.stat!.followers, views: r.stat!.views }));
     }
     patch = { data: { ...(current.data as ReportData), social }, updated_by: input.by, updated_at: now };
   } else {

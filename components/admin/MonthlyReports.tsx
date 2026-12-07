@@ -221,6 +221,11 @@ export default function MonthlyReports({
     }
   };
 
+  const refresh = async () => {
+    if (!open) return;
+    if (await patch({ action: "refresh" }, "save")) setMessage("Numbers and charts refreshed. The words are unchanged.");
+  };
+
   const editSocial = (platform: SocialPlatform, k: "followers" | "views" | "startedThisMonth", v: string | boolean) => {
     setSocial((rows) => rows.map((r) => (r.platform === platform ? { ...r, [k]: v } : r)));
     setSocialDirty(true);
@@ -303,6 +308,9 @@ export default function MonthlyReports({
                 <a className="agency-btn-ghost" href={`/admin/clients/${clientId}/reports/${open.id}`} target="_blank" rel="noreferrer">
                   Full page / PDF ↗
                 </a>
+                <button className="agency-btn-ghost" onClick={refresh} disabled={!!busy} title="Re-read the Google numbers and charts. Keeps the words.">
+                  Refresh numbers
+                </button>
                 <button className="agency-btn-ghost" onClick={save} disabled={!!busy || !dirty}>
                   {busy === "save" ? "Saving…" : dirty ? "Save edits" : "Saved"}
                 </button>

@@ -768,3 +768,38 @@ export async function adsTotals(customerId: string, period: Period): Promise<Ads
     currency: r?.customer?.currencyCode || "GBP",
   };
 }
+
+export interface DailyPoint {
+  /** YYYY-MM-DD */
+  date: string;
+  value: number;
+}
+
+/** Search Console clicks and impressions per day (days with no data are missing) */
+export async function searchConsoleDaily(siteUrl: string, period: Period): Promise<{ clicks: DailyPoint[]; impressions: DailyPoint[] }> {
+  const d = await googleJson<{ rows?: { keys: string[]; clicks: number; impressions: number }[] }>(
+    `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+    { method: "POST", body: JSON.stringify({ startDate: period.start, endDate: period.end, dimensions: ["date"], rowLimit: 1000 }) }
+  );
+  const rows = d.rows || [];
+  return {
+    clicks: rows.map((r) => ({ date: r.keys[0], value: r.clicks })),
+    impressions: rows.map((r) => ({ date: r.keys[0], value: r.impressions })),
+  };
+}
+
+/** GA4 visits (sessions) per day */
+export async function analyticsDailySessions(propertyId: string, period: Period): Promise<DailyPoint[]> {
+  if (!/^\d+$/.test(propertyId)) throw new AgencyGoogleError("api_error", "Invalid GA4 property ID");
+  const d = await googleJson<{ rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] }>(
+    `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+    {
+      method: "POST",
+      body: JSON.stringify({ dateRanges: [{ startDate: period.start, endDate: period.end }], dimensions: [{ name: "date" }], metrics: [{ name: "sessions" }], limit: 1000 }),
+    }
+  );
+  return (d.rows || []).map((r) => {
+    const v = r.dimensionValues[0].value; // YYYYMMDD
+    return { date: `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`, value: Number(r.metricValues[0].value) };
+  });
+}

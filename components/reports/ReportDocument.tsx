@@ -1,6 +1,26 @@
 "use client";
 
-import { changeOf, formatMeasure, monthLabel, ReportContent, ReportData, ReportMeasure, SOCIAL_PLATFORMS, socialChange } from "@/lib/reports/types";
+import { changeOf, formatMeasure, monthLabel, ReportContent, ReportData, ReportMeasure, ReportTrend, SOCIAL_PLATFORMS, SocialStat, socialChange } from "@/lib/reports/types";
+import TrendChart, { TREND_STYLES } from "@/components/reports/TrendChart";
+
+/** Follower growth: earlier month ends, then this month (from 0 if the page started this month) */
+function socialTrend(x: SocialStat, period: ReportData["period"]): ReportTrend | null {
+  if (x.followers === null) return null;
+  const monthEnd = (m: string) => {
+    const [y, mo] = m.split("-").map(Number);
+    return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+  };
+  const points = [
+    ...(x.startedThisMonth ? [{ start: period.start, end: period.start, value: 0 }] : []),
+    ...(x.history ?? []).filter((h) => h.followers !== null).map((h) => ({ start: monthEnd(h.month), end: monthEnd(h.month), value: h.followers as number })),
+    ...(!x.startedThisMonth && !x.history?.length && x.previousFollowers !== null
+      ? [{ start: period.start, end: period.start, value: x.previousFollowers }]
+      : []),
+    { start: period.end, end: period.end, value: x.followers },
+  ];
+  const p = SOCIAL_PLATFORMS[x.platform];
+  return points.length >= 2 ? { key: `social_${x.platform}`, label: `${p.name} ${p.followers}`, points } : null;
+}
 
 // One monthly report, as the client reads it on screen and as the PDF prints.
 // Used by the client's report page, the admin copy and the admin editor preview,
@@ -29,6 +49,7 @@ export default function ReportDocument({
   return (
     <article className="rd">
       <style>{REPORT_STYLES}</style>
+      <style>{TREND_STYLES}</style>
       <header className="rd-head">
         <div className="rd-brand">
           <span className="rd-mark" aria-hidden>
@@ -50,6 +71,15 @@ export default function ReportDocument({
         <section className="rd-section">
           <h2 className="rd-h2">Highlights</h2>
           <ul className="rd-bullets">{content.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>
+        </section>
+      )}
+
+      {!!data.trends?.length && (
+        <section className="rd-section">
+          <h2 className="rd-h2">How things are growing</h2>
+          <div className="rd-charts">
+            {data.trends.map((t) => <TrendChart key={t.key} trend={t} />)}
+          </div>
         </section>
       )}
 
@@ -99,6 +129,14 @@ export default function ReportDocument({
                 });
             })}
           </div>
+          {data.social.some((x) => socialTrend(x, data.period)) && (
+            <div className="rd-charts" style={{ marginTop: 12 }}>
+              {data.social.map((x) => {
+                const t = socialTrend(x, data.period);
+                return t ? <TrendChart key={t.key} trend={t} pointLabel="point" /> : null;
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -179,6 +217,7 @@ export const REPORT_STYLES = `
   .rd-section { margin-top: 28px; break-inside: avoid; page-break-inside: avoid; }
   .rd-h2 { font-size: 18px; font-weight: 800; margin: 0 0 12px; }
   .rd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .rd-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
   .rd-measure { display: flex; flex-direction: column; gap: 4px; border: 1px solid rgba(122,178,255,0.3); border-radius: 14px; padding: 14px 16px; break-inside: avoid; }
   .rd-label { font-size: 13px; font-weight: 700; color: #5a6b82; }
   .rd-value { font-size: 26px; font-weight: 800; }
