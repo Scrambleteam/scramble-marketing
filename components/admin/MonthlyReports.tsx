@@ -2,7 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "@/lib/api-client";
-import { lastCompleteMonth, monthLabel, ReportContent, ReportData, ReportListItem } from "@/lib/reports/types";
+import { lastCompleteMonth, monthLabel, ReportContent, ReportData, ReportListItem, SOCIAL_PLATFORMS, SocialPlatform } from "@/lib/reports/types";
+
+/** One editable row per platform; empty rows aren't saved */
+interface SocialRow {
+  platform: SocialPlatform;
+  followers: string;
+  views: string;
+  startedThisMonth: boolean;
+}
+const PLATFORM_ORDER = Object.keys(SOCIAL_PLATFORMS) as SocialPlatform[];
+const toSocialRows = (data: ReportData): SocialRow[] =>
+  PLATFORM_ORDER.map((platform) => {
+    const x = data.social?.find((s) => s.platform === platform);
+    return { platform, followers: x?.followers?.toString() ?? "", views: x?.views?.toString() ?? "", startedThisMonth: x?.startedThisMonth ?? false };
+  });
+const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v.replace(/[,\s]/g, "")));
 import ReportDocument from "@/components/reports/ReportDocument";
 import TeamMemberPicker, { TeamMember } from "./TeamMemberPicker";
 
@@ -74,6 +89,8 @@ export default function MonthlyReports({
   const [open, setOpen] = useState<FullReport | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [social, setSocial] = useState<SocialRow[]>([]);
+  const [socialDirty, setSocialDirty] = useState(false);
   const [busy, setBusy] = useState<"" | "generate" | "save" | "publish" | "load">("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -98,6 +115,8 @@ export default function MonthlyReports({
         setOpen(d.report);
         setMonth(d.report.month);
         setDraft(toDraft(d.report.content));
+        setSocial(toSocialRows(d.report.data));
+        setSocialDirty(false);
         setDirty(false);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't open the report");
@@ -187,6 +206,24 @@ export default function MonthlyReports({
   const unpublish = async () => {
     if (!open || !confirm("Hide this report from the client again?")) return;
     if (await patch({ action: "unpublish" }, "publish")) setMessage("Unpublished. The client can no longer see it.");
+  };
+
+  const saveSocial = async () => {
+    const rows = social
+      .map((r) => ({ platform: r.platform, followers: numOrNull(r.followers), views: numOrNull(r.views), startedThisMonth: r.startedThisMonth }))
+      .filter((r) => r.followers !== null || r.views !== null);
+    if (rows.some((r) => [r.followers, r.views].some((v) => v !== null && (!Number.isFinite(v) || v < 0)))) {
+      return setError("Social numbers must be whole numbers, 0 or more");
+    }
+    if (await patch({ social: rows }, "save")) {
+      setSocialDirty(false);
+      setMessage("Social numbers saved. Redraft to have them written into the summary, or mention them yourself.");
+    }
+  };
+
+  const editSocial = (platform: SocialPlatform, k: "followers" | "views" | "startedThisMonth", v: string | boolean) => {
+    setSocial((rows) => rows.map((r) => (r.platform === platform ? { ...r, [k]: v } : r)));
+    setSocialDirty(true);
   };
 
   const edit = (k: keyof Draft, v: string) => {
@@ -314,6 +351,42 @@ export default function MonthlyReports({
             </p>
           </div>
 
+          <div className="ws-panel">
+            <div className="mr-head">
+              <h2 className="ws-panel-title">Social media</h2>
+              <button className="agency-btn-ghost" onClick={saveSocial} disabled={!!busy || !socialDirty}>
+                {busy === "save" && socialDirty ? "Saving…" : socialDirty ? "Save social numbers" : "Saved"}
+              </button>
+            </div>
+            <p className="ws-help">
+              Type in each page&apos;s numbers from the app: followers (or subscribers) at the end of {monthLabel(open.month)}, and views during the month.
+              Leave a platform empty to leave it out. Tick &quot;Started this month&quot; for a new page, so it shows as growth from 0.
+              Last month&apos;s numbers are taken from last month&apos;s report.
+            </p>
+            <div className="mr-social">
+              {social.map((r) => {
+                const p = SOCIAL_PLATFORMS[r.platform];
+                return (
+                  <div className="mr-social-row" key={r.platform}>
+                    <strong>{p.name}</strong>
+                    <label className="mr-field">
+                      <span>{p.followers[0].toUpperCase() + p.followers.slice(1)}</span>
+                      <input inputMode="numeric" value={r.followers} onChange={(e) => editSocial(r.platform, "followers", e.target.value)} />
+                    </label>
+                    <label className="mr-field">
+                      <span>{p.views[0].toUpperCase() + p.views.slice(1)}</span>
+                      <input inputMode="numeric" value={r.views} onChange={(e) => editSocial(r.platform, "views", e.target.value)} />
+                    </label>
+                    <label className="mr-check">
+                      <input type="checkbox" checked={r.startedThisMonth} onChange={(e) => editSocial(r.platform, "startedThisMonth", e.target.checked)} />
+                      Started this month
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <details className="ws-panel mr-facts">
             <summary>What the agent was given (team only)</summary>
             <p className="ws-help">The work log and plans the draft was written from. Check the draft doesn&apos;t claim anything that isn&apos;t here.</p>
@@ -352,5 +425,10 @@ export const MONTHLY_REPORTS_STYLES = `
   .mr-warn { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f5c26b; color: #7a4b00; font-size: 14px; }
   .mr-facts summary { cursor: pointer; font-weight: 700; color: #16243a; }
   .mr-facts pre { max-height: 420px; overflow: auto; font-size: 12px; background: #f6f8fb; padding: 12px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; }
+  .mr-social { display: flex; flex-direction: column; gap: 6px; }
+  .mr-social-row { display: grid; grid-template-columns: 100px 1fr 1fr auto; align-items: end; gap: 12px; }
+  .mr-social-row strong { padding-bottom: 24px; color: #16243a; }
+  .mr-check { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #4a5a72; padding-bottom: 24px; }
+  @media (max-width: 640px) { .mr-social-row { grid-template-columns: 1fr 1fr; } }
   .mr-preview { background: #eef4fc; border-radius: 20px; padding: 18px; }
 `;

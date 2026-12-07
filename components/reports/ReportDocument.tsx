@@ -1,6 +1,6 @@
 "use client";
 
-import { changeOf, formatMeasure, monthLabel, ReportContent, ReportData, ReportMeasure } from "@/lib/reports/types";
+import { changeOf, formatMeasure, monthLabel, ReportContent, ReportData, ReportMeasure, SOCIAL_PLATFORMS, socialChange } from "@/lib/reports/types";
 
 // One monthly report, as the client reads it on screen and as the PDF prints.
 // Used by the client's report page, the admin copy and the admin editor preview,
@@ -74,6 +74,34 @@ export default function ReportDocument({
         </section>
       ))}
 
+      {!!data.social?.length && (
+        <section className="rd-section">
+          <h2 className="rd-h2">Social media</h2>
+          <div className="rd-grid">
+            {data.social.flatMap((x) => {
+              const p = SOCIAL_PLATFORMS[x.platform];
+              const cards: [string, number | null, number | null, string][] = [
+                [`${p.name} ${p.followers}`, x.followers, x.previousFollowers, "At the end of the month"],
+                [`${p.name} ${p.views}`, x.views, x.previousViews, "During the month"],
+              ];
+              return cards
+                .filter(([, v]) => v !== null)
+                .map(([label, v, before, when]) => {
+                  const change = socialChange(v, before, x.startedThisMonth);
+                  return (
+                    <div className="rd-measure" key={label}>
+                      <span className="rd-label">{label}</span>
+                      <span className="rd-value">{(v as number).toLocaleString("en-GB")}</span>
+                      {change && <span className={`rd-change ${change.startsWith("−") ? "bad" : change.startsWith("Same") ? "flat" : "good"}`}>{change}</span>}
+                      <span className="rd-base">{when}</span>
+                    </div>
+                  );
+                });
+            })}
+          </div>
+        </section>
+      )}
+
       {data.newPageOne.length > 0 && (
         <section className="rd-section">
           <h2 className="rd-h2">New on page one of Google</h2>
@@ -129,7 +157,8 @@ export default function ReportDocument({
       {content.note && <p className="rd-note">{content.note}</p>}
 
       <footer className="rd-foot">
-        Figures from Google Search Console, Google Analytics{data.measures.some((m) => m.group === "ads") ? " and Google Ads" : ""}.
+        Figures from Google Search Console, Google Analytics{data.measures.some((m) => m.group === "ads") ? " and Google Ads" : ""}
+        {data.social?.length ? `, and ${data.social.map((x) => SOCIAL_PLATFORMS[x.platform].name).join(" and ")} as recorded by our team` : ""}.
         {data.baselineFrom ? ` “When we started” is the 28 days up to ${fmtDate(data.baselineFrom)}, before our work began.` : ""}
         {" "}Any questions, just reply to us or get in touch with the Scramble team.
       </footer>
