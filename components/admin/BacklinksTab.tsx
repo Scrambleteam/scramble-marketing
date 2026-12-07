@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api-client";
-import { AUTOMATION, DIRECTORIES, LISTING_STATUSES, ListingStatus, PHASES, PROFILE_FIELDS } from "@/lib/backlinks/directories";
+import { AUTOMATION, DIRECTORIES, Directory, LISTING_STATUSES, ListingStatus, PHASES, PROFILE_FIELDS } from "@/lib/backlinks/directories";
+import { buildFilingPrompt } from "@/lib/backlinks/filing-prompt";
 import TeamMemberPicker, { TeamMember } from "./TeamMemberPicker";
 import BacklinkRecord, { RECORD_STYLES } from "./BacklinkRecord";
 import ProspectsPanel, { PROSPECT_STYLES } from "./ProspectsPanel";
@@ -50,6 +51,8 @@ export default function BacklinksTab({
   const [error, setError] = useState("");
   const [showPlan, setShowPlan] = useState(false);
   const [recordKey, setRecordKey] = useState(0);
+  const [promptFor, setPromptFor] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = () =>
     authFetch(`/api/admin/clients/${clientId}/backlinks`)
@@ -114,6 +117,24 @@ export default function BacklinksTab({
       await load();
       // A live listing link is added to the link record, so reload it
       if (next.listing_url) setRecordKey((k) => k + 1);
+    }
+  };
+
+  // Prompts are built only from the approved details, never from unsaved edits
+  const detailsReady = !!profile?.approved_at && !dirty;
+  const promptText = (d: Directory) => (profile && member ? buildFilingPrompt({ directory: d, details: profile.details, member }) : "");
+
+  const togglePrompt = (key: string) => {
+    setCopied(false);
+    setPromptFor((k) => (k === key ? null : key));
+  };
+
+  const copyPrompt = async (d: Directory) => {
+    try {
+      await navigator.clipboard.writeText(promptText(d));
+      setCopied(true);
+    } catch {
+      setError("Couldn't copy. Select the prompt text and copy it by hand.");
     }
   };
 
@@ -236,7 +257,43 @@ export default function BacklinksTab({
                     />
                   )}
                   {l?.updated_by && <small>{l.updated_by} · {day(l.updated_at)}</small>}
+                  {status !== "live" && status !== "already_listed" && status !== "not_suitable" && (
+                    <button
+                      type="button"
+                      className="bl-prompt-btn"
+                      onClick={() => togglePrompt(d.key)}
+                      aria-expanded={promptFor === d.key}
+                    >
+                      {promptFor === d.key ? "Hide prompt" : "Create prompt"}
+                    </button>
+                  )}
                 </div>
+                {promptFor === d.key && (
+                  <div className="bl-prompt">
+                    {!detailsReady ? (
+                      <p className="sc-error">Save and approve the business details above first. The prompt is built from the approved details only.</p>
+                    ) : !member ? (
+                      <p className="sc-error">Choose who you are first (next to the Save details button), so the prompt says who&apos;s supervising.</p>
+                    ) : (
+                      <>
+                        <ol className="bl-prompt-steps">
+                          <li>Copy the prompt.</li>
+                          <li>Open <a href={d.url} target="_blank" rel="noopener noreferrer">{d.name}</a> in Chrome and open Claude in Chrome on that tab.</li>
+                          <li>Paste the prompt and watch. Claude stops for sign-ins, CAPTCHAs, codes, terms, anything paid and the final submit.</li>
+                          <li>When it&apos;s done, set the status here and paste the listing link.</li>
+                        </ol>
+                        <textarea className="sc-input bl-prompt-text" readOnly rows={14} value={promptText(d)} onFocus={(e) => e.target.select()} aria-label={`Prompt for ${d.name}`} />
+                        <div className="bl-actions">
+                          <button type="button" className="agency-btn-primary" onClick={() => copyPrompt(d)}>{copied ? "Copied ✓" : "Copy prompt"}</button>
+                          <a className="bl-link" href={d.url} target="_blank" rel="noopener noreferrer">Open {d.name} ↗</a>
+                          {status === "not_started" && (
+                            <button type="button" className="bl-link" disabled={busy === d.key} onClick={() => saveListing(d.key, { status: "in_progress" })}>Mark in progress</button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
@@ -291,6 +348,14 @@ export const BACKLINKS_STYLES = `
   .bl-row.live .bl-name::after, .bl-row.already_listed .bl-name::after { content: " ✓"; color: #1a8a4f; }
   .bl-check { margin: 0 0 10px; }
   .bl-row.not_suitable { opacity: 0.55; }
+  .bl-prompt-btn { align-self: flex-start; background: white; border: 1px solid #2d7fe0; color: #2d7fe0; border-radius: 8px; padding: 6px 12px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .bl-prompt-btn:hover { background: rgba(45,127,224,0.08); }
+  .bl-prompt { grid-column: 1 / -1; background: #f6f9fc; border: 1px solid rgba(122,178,255,0.25); border-radius: 10px; padding: 14px 16px; }
+  .bl-prompt .sc-error { margin: 0; }
+  .bl-prompt-steps { margin: 0 0 10px; padding-left: 20px; font-size: 13px; color: #4a5a72; line-height: 1.6; }
+  .bl-prompt-text { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; resize: vertical; background: white; }
+  .bl-prompt .bl-actions { margin: 10px 0 0; }
+  .bl-link:disabled { opacity: 0.5; cursor: default; }
   @media (max-width: 680px) { .bl-row { grid-template-columns: 1fr; } }
 ${RECORD_STYLES}
 ${PROSPECT_STYLES}`;
