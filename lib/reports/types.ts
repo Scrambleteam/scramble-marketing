@@ -27,6 +27,28 @@ export interface ReportQuery {
   previousPosition: number | null;
 }
 
+export const SOCIAL_PLATFORMS = {
+  tiktok: { name: "TikTok", followers: "followers", views: "video views" },
+  youtube: { name: "YouTube", followers: "subscribers", views: "views" },
+  instagram: { name: "Instagram", followers: "followers", views: "views" },
+  facebook: { name: "Facebook", followers: "followers", views: "views" },
+} as const;
+export type SocialPlatform = keyof typeof SOCIAL_PLATFORMS;
+
+/** Social numbers the team enters at month end (no automatic feed yet) */
+export interface SocialStat {
+  platform: SocialPlatform;
+  /** At the end of the month */
+  followers: number | null;
+  /** Total views during the month */
+  views: number | null;
+  /** The page was set up this month, so it started from 0 */
+  startedThisMonth: boolean;
+  /** From last month's report, when there is one */
+  previousFollowers: number | null;
+  previousViews: number | null;
+}
+
 /** The numbers in a report. Safe to show the client once published. */
 export interface ReportData {
   month: string;
@@ -36,6 +58,8 @@ export interface ReportData {
   measures: ReportMeasure[];
   topQueries: ReportQuery[];
   newPageOne: ReportQuery[];
+  /** Entered by the team in the report editor */
+  social?: SocialStat[];
   /** Sources we couldn't read this time (shown to the team only) */
   skipped?: string[];
 }
@@ -146,4 +170,41 @@ export function cleanContent(raw: unknown): ReportContent | { error: string } {
   };
   if (!content.headline || !content.summary) return { error: "The report needs a headline and a summary" };
   return content;
+}
+
+const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+
+/** Keeps only valid social rows from the editor: one per platform */
+export function cleanSocial(raw: unknown): SocialStat[] | { error: string } {
+  if (!Array.isArray(raw)) return { error: "Social numbers must be a list" };
+  const seen = new Set<string>();
+  const out: SocialStat[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    if (typeof o.platform !== "string" || !(o.platform in SOCIAL_PLATFORMS) || seen.has(o.platform)) continue;
+    seen.add(o.platform);
+    const followers = count(o.followers);
+    const views = count(o.views);
+    if (followers === null && views === null) continue;
+    out.push({
+      platform: o.platform as SocialPlatform,
+      followers,
+      views,
+      startedThisMonth: o.startedThisMonth === true,
+      previousFollowers: count(o.previousFollowers),
+      previousViews: count(o.previousViews),
+    });
+  }
+  return out;
+}
+
+/** "+120 since last month", "Up from 0: page started this month", or null */
+export function socialChange(now: number | null, before: number | null, started: boolean): string | null {
+  if (now === null) return null;
+  if (started) return "Up from 0: started this month";
+  if (before === null) return null;
+  const diff = now - before;
+  if (diff === 0) return "Same as last month";
+  return `${diff > 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("en-GB")} since last month`;
 }
