@@ -679,3 +679,92 @@ export async function analyticsLandingPages(propertyId: string, period: Period):
     engagementRate: Number(r.metricValues[1].value),
   }));
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Totals for any date range (monthly reports)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SearchTotals {
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+/** Search Console totals for one date range */
+export async function searchConsoleTotals(siteUrl: string, period: Period): Promise<SearchTotals> {
+  const d = await googleJson<{ rows?: { clicks: number; impressions: number; ctr: number; position: number }[] }>(
+    `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+    { method: "POST", body: JSON.stringify({ startDate: period.start, endDate: period.end }) }
+  );
+  const r = d.rows?.[0];
+  return { clicks: r?.clicks ?? 0, impressions: r?.impressions ?? 0, ctr: r?.ctr ?? 0, position: r?.position ?? 0 };
+}
+
+export interface WebsiteTotals {
+  users: number;
+  sessions: number;
+  /** GA4 key events from every channel */
+  keyEvents: number;
+  /** GA4 key events from organic search only (the dashboard's "Enquiries") */
+  organicEnquiries: number;
+}
+
+/** GA4 totals for two date ranges at once */
+export async function analyticsTotals(propertyId: string, current: Period, previous: Period): Promise<{ current: WebsiteTotals; previous: WebsiteTotals }> {
+  if (!/^\d+$/.test(propertyId)) throw new AgencyGoogleError("api_error", "Invalid GA4 property ID");
+  type Report = { rows?: { dimensionValues: { value: string }[]; metricValues: { value: string }[] }[] };
+  const url = `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`;
+  const dateRanges = [
+    { startDate: current.start, endDate: current.end, name: "current" },
+    { startDate: previous.start, endDate: previous.end, name: "previous" },
+  ];
+  const [all, organic] = await Promise.all([
+    googleJson<Report>(url, { method: "POST", body: JSON.stringify({ dateRanges, metrics: [{ name: "activeUsers" }, { name: "sessions" }, { name: "keyEvents" }] }) }),
+    googleJson<Report>(url, {
+      method: "POST",
+      body: JSON.stringify({
+        dateRanges,
+        metrics: [{ name: "keyEvents" }],
+        dimensionFilter: { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: "Organic Search" } } },
+      }),
+    }),
+  ]);
+  const values = (r: Report, name: string) => r.rows?.find((x) => x.dimensionValues?.[0]?.value === name)?.metricValues.map((m) => Number(m.value)) ?? [];
+  const totals = (name: string): WebsiteTotals => {
+    const a = values(all, name);
+    const o = values(organic, name);
+    return { users: a[0] ?? 0, sessions: a[1] ?? 0, keyEvents: a[2] ?? 0, organicEnquiries: o[0] ?? 0 };
+  };
+  return { current: totals("current"), previous: totals("previous") };
+}
+
+export interface AdsTotals {
+  cost: number;
+  clicks: number;
+  conversions: number;
+  roas: number;
+  currency: string;
+}
+
+/** Google Ads account totals for one date range */
+export async function adsTotals(customerId: string, period: Period): Promise<AdsTotals> {
+  const id = customerId.replace(/-/g, "");
+  if (!/^\d{10}$/.test(id)) throw new AgencyGoogleError("api_error", "Invalid Google Ads customer ID");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(period.start) || !/^\d{4}-\d{2}-\d{2}$/.test(period.end)) throw new AgencyGoogleError("api_error", "Invalid date range");
+  type Row = { customer?: { currencyCode?: string }; metrics?: { costMicros?: string; clicks?: string; conversions?: number; conversionsValue?: number } };
+  const rows = await adsSearch<Row>(
+    id,
+    `SELECT customer.currency_code, metrics.cost_micros, metrics.clicks, metrics.conversions, metrics.conversions_value FROM customer WHERE segments.date BETWEEN '${period.start}' AND '${period.end}'`
+  );
+  const r = rows[0];
+  const cost = Number(r?.metrics?.costMicros ?? 0) / 1_000_000;
+  const value = Number(r?.metrics?.conversionsValue ?? 0);
+  return {
+    cost,
+    clicks: Number(r?.metrics?.clicks ?? 0),
+    conversions: Number(r?.metrics?.conversions ?? 0),
+    roas: cost > 0 ? value / cost : 0,
+    currency: r?.customer?.currencyCode || "GBP",
+  };
+}
