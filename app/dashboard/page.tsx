@@ -7,9 +7,10 @@ import { authClient } from "@/lib/auth-client";
 import { authFetch } from "@/lib/api-client";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { servicesForTier, TierKey, ServiceKey } from "@/lib/tiers";
-import type { PublicUpdate } from "@/lib/client-updates";
 import ClientDashboardView, { DashboardMetrics } from "@/components/dashboard/ClientDashboardView";
 import type { ReportLink } from "@/components/dashboard/ClientTabs";
+import type { WorkItem } from "@/lib/client-activity";
+import type { LatestReportSummary } from "@/lib/reports/types";
 
 interface Profile {
   email: string;
@@ -23,9 +24,9 @@ export default function ClientDashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  // Published updates only: what the Scramble team has chosen to share
-  const [updates, setUpdates] = useState<PublicUpdate[] | null>(null);
   const [reports, setReports] = useState<ReportLink[] | null>(null);
+  const [latestReport, setLatestReport] = useState<LatestReportSummary | null | undefined>(undefined);
+  const [activity, setActivity] = useState<WorkItem[] | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -49,15 +50,21 @@ export default function ClientDashboard() {
           .then(setMetrics)
           .catch(() => setMetrics({}));
 
-        authFetch("/api/dashboard/updates")
-          .then((r) => (r.ok ? r.json() : { updates: [] }))
-          .then((d) => setUpdates(d.updates))
-          .catch(() => setUpdates([]));
-
         authFetch("/api/dashboard/reports")
-          .then((r) => (r.ok ? r.json() : { reports: [] }))
-          .then((d) => setReports(d.reports))
-          .catch(() => setReports([]));
+          .then((r) => (r.ok ? r.json() : { reports: [], latest: null }))
+          .then((d) => {
+            setReports(d.reports);
+            setLatestReport(d.latest ?? null);
+          })
+          .catch(() => {
+            setReports([]);
+            setLatestReport(null);
+          });
+
+        authFetch("/api/dashboard/activity")
+          .then((r) => (r.ok ? r.json() : { activity: [] }))
+          .then((d) => setActivity(d.activity))
+          .catch(() => setActivity([]));
       }
       setLoading(false);
     })();
@@ -92,8 +99,9 @@ export default function ClientDashboard() {
       companyName={profile.company_name}
       services={profile.services?.length ? profile.services : servicesForTier(profile.tier)}
       metrics={metrics}
-      updates={updates}
       reports={reports}
+      latestReport={latestReport}
+      activity={activity}
       reportHref={(reportId) => `/dashboard/reports/${reportId}`}
       nav={
         <nav className="sc-nav">

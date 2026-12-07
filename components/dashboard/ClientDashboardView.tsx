@@ -8,8 +8,8 @@ import ServiceMetricsCard, { ServiceData, SERVICE_CARD_STYLES } from "@/componen
 import MetaShareSteps, { META_SHARE_STYLES } from "@/components/dashboard/MetaShareSteps";
 import HeadlineMeasures, { HEADLINE_STYLES } from "@/components/dashboard/HeadlineMeasures";
 import type { Headline } from "@/lib/client-metrics";
-import type { PublicUpdate } from "@/lib/client-updates";
-import { CLIENT_TABS_STYLES, ClientTab, OverviewTab, ReportLink, ReportsTab, TabBar, WorkTab } from "@/components/dashboard/ClientTabs";
+import { CLIENT_TABS_STYLES, ClientActivity, ClientTab, OverviewTab, ReportLink, ReportsTab, TabBar, WorkTab } from "@/components/dashboard/ClientTabs";
+import type { LatestReportSummary } from "@/lib/reports/types";
 
 export type DashboardMetrics = Partial<Record<"search_console" | "analytics" | "ads" | "meta_ads", ServiceData>> & {
   headline?: Headline | null;
@@ -24,8 +24,9 @@ export default function ClientDashboardView({
   companyName,
   services,
   metrics,
-  updates,
   reports,
+  latestReport,
+  activity,
   reportHref,
   nav,
   preview = false,
@@ -33,17 +34,18 @@ export default function ClientDashboardView({
   companyName: string;
   services: ServiceKey[];
   metrics: DashboardMetrics | null;
-  /** Published updates only */
-  updates: PublicUpdate[] | null;
   /** Published monthly reports only */
   reports: ReportLink[] | null;
+  /** The newest published report's lists (null: none yet; undefined: loading) */
+  latestReport: LatestReportSummary | null | undefined;
+  /** Work log for the Work in progress tab */
+  activity: ClientActivity[] | null;
   /** Where a report opens: the client's own page, or the admin copy in preview */
   reportHref: (id: string) => string;
   nav: React.ReactNode;
   preview?: boolean;
 }) {
   const [tab, setTab] = useState<ClientTab>("overview");
-  const [reportSub, setReportSub] = useState<"weekly" | "monthly">("monthly");
   const [metaOpen, setMetaOpen] = useState(false);
 
   // Escape closes the Meta setup window
@@ -99,9 +101,9 @@ export default function ClientDashboardView({
 
         <TabBar tab={tab} onChange={setTab} />
 
-        {tab === "overview" && <OverviewTab updates={updates} />}
-        {tab === "reports" && <ReportsTab sub={reportSub} onSub={setReportSub} reports={reports} reportHref={reportHref} />}
-        {tab === "work" && <WorkTab />}
+        {tab === "overview" && <OverviewTab latestReport={latestReport} reportHref={reportHref} />}
+        {tab === "reports" && <ReportsTab reports={reports} reportHref={reportHref} />}
+        {tab === "work" && <WorkTab activity={activity} />}
         {tab === "live" && (
           <div className="dash-services">
             {services.map((service) => (

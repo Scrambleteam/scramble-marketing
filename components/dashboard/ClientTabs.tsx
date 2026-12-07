@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { PublicUpdate, UPDATE_KINDS, UpdateKind } from "@/lib/client-updates";
-import { monthLabel } from "@/lib/reports/types";
+import { LatestReportSummary, monthLabel } from "@/lib/reports/types";
+
+import type { WorkItem } from "@/lib/client-activity";
+export type ClientActivity = WorkItem;
+
+const AREA_LABELS: Record<WorkItem["area"], string> = { seo: "SEO", keywords: "Keywords", backlinks: "Backlinks", audit: "Website check" };
 
 /** A published monthly report in the client's list */
 export interface ReportLink {
@@ -37,100 +41,108 @@ export function TabBar({ tab, onChange }: { tab: ClientTab; onChange: (t: Client
   );
 }
 
-const SECTIONS: { kind: UpdateKind; title: string; empty: string }[] = [
-  { kind: "win", title: "Wins this month", empty: "Your Scramble team will share your wins here as they happen." },
-  { kind: "done", title: "What we did", empty: "A summary of the work we’ve completed will appear here." },
-  { kind: "next", title: "What’s next", empty: "Your Scramble team will share what’s coming up here." },
+const SECTIONS: { key: keyof Omit<LatestReportSummary, "id" | "month">; title: string; empty: string }[] = [
+  { key: "highlights", title: "Wins this month", empty: "Your wins will appear here with your first monthly report." },
+  { key: "nextSteps", title: "What’s next", empty: "What we’re doing next will appear here with your first monthly report." },
+  { key: "workCompleted", title: "What we’ve worked on", empty: "The work we’ve completed will appear here with your first monthly report." },
 ];
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-export function OverviewTab({ updates }: { updates: PublicUpdate[] | null }) {
-  if (updates === null) return <p className="ct-muted">Loading…</p>;
+/** Wins, what's next and what we've worked on, all from the newest published monthly report */
+export function OverviewTab({
+  latestReport,
+  reportHref,
+}: {
+  /** null: no report yet; undefined: loading */
+  latestReport: LatestReportSummary | null | undefined;
+  reportHref: (id: string) => string;
+}) {
+  if (latestReport === undefined) return <p className="ct-muted">Loading…</p>;
   return (
-    <div className="ct-grid">
-      {SECTIONS.map((s) => {
-        const items = updates.filter((u) => u.kind === s.kind);
-        return (
-          <section className="ct-card" key={s.kind} aria-label={UPDATE_KINDS[s.kind]}>
-            <h2 className="ct-card-title">{s.title}</h2>
-            {items.length === 0 ? (
-              <p className="ct-muted">{s.empty}</p>
-            ) : (
-              <ul className="ct-list">
-                {items.map((u) => (
-                  <li key={u.id}>
-                    <span>{u.body}</span>
-                    <span className="ct-when">{when(u.published_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
-    </div>
+    <>
+      {latestReport && (
+        <p className="ct-from">
+          From your {monthLabel(latestReport.month)} report ·{" "}
+          <Link href={reportHref(latestReport.id)} className="ct-from-link">Read the full report →</Link>
+        </p>
+      )}
+      <div className="ct-grid">
+        {SECTIONS.map((s) => {
+          const items = latestReport?.[s.key] ?? [];
+          return (
+            <section className="ct-card" key={s.key}>
+              <h2 className="ct-card-title">{s.title}</h2>
+              {items.length === 0 ? (
+                <p className="ct-muted">{s.empty}</p>
+              ) : (
+                <ul className="ct-list ct-bullets">
+                  {items.map((text, i) => <li key={i}>{text}</li>)}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
-/** Weekly summaries (coming) and the published monthly reports */
+/** The published monthly reports, newest first */
 export function ReportsTab({
-  sub,
-  onSub,
   reports,
   reportHref,
 }: {
-  sub: "weekly" | "monthly";
-  onSub: (s: "weekly" | "monthly") => void;
   /** Published monthly reports, newest first; null while loading */
   reports: ReportLink[] | null;
   reportHref: (id: string) => string;
 }) {
   return (
-    <>
-      <div className="ct-sub" role="tablist" aria-label="Report type">
-        {(["monthly", "weekly"] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={sub === k} className={`ct-subtab ${sub === k ? "on" : ""}`} onClick={() => onSub(k)}>
-            {k === "weekly" ? "Weekly" : "Monthly"}
-          </button>
-        ))}
-      </div>
-      {sub === "weekly" ? (
-        <section className="ct-card">
-          <h2 className="ct-card-title">Weekly summaries</h2>
-          <p className="ct-muted">A short summary of your week will appear here every week.</p>
-        </section>
+    <section className="ct-card">
+      <h2 className="ct-card-title">Monthly reports</h2>
+      {reports === null ? (
+        <p className="ct-muted">Loading…</p>
+      ) : reports.length === 0 ? (
+        <p className="ct-muted">Your first monthly report, with your results, the work we completed and what’s next, will appear here.</p>
       ) : (
-        <section className="ct-card">
-          <h2 className="ct-card-title">Monthly reports</h2>
-          {reports === null ? (
-            <p className="ct-muted">Loading…</p>
-          ) : reports.length === 0 ? (
-            <p className="ct-muted">Your first monthly report, with your results, the work we completed and what’s next, will appear here.</p>
-          ) : (
-            <ul className="ct-reports">
-              {reports.map((r) => (
-                <li key={r.id}>
-                  <Link href={reportHref(r.id)} className="ct-report">
-                    <span className="ct-report-month">{monthLabel(r.month)}</span>
-                    {r.headline && <span className="ct-report-head">{r.headline}</span>}
-                    <span className="ct-report-open">Read the report →</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <ul className="ct-reports">
+          {reports.map((r) => (
+            <li key={r.id}>
+              <Link href={reportHref(r.id)} className="ct-report">
+                <span className="ct-report-month">{monthLabel(r.month)}</span>
+                {r.headline && <span className="ct-report-head">{r.headline}</span>}
+                <span className="ct-report-open">Read the report →</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+    </section>
   );
 }
 
-export function WorkTab() {
+/** Finished work, newest first, one plain sentence each */
+export function WorkTab({ activity }: { activity: WorkItem[] | null }) {
   return (
     <section className="ct-card">
       <h2 className="ct-card-title">Work in progress</h2>
-      <p className="ct-muted">What we’re working on for you, and where it’s up to, will appear here.</p>
+      {activity === null ? (
+        <p className="ct-muted">Loading…</p>
+      ) : activity.length === 0 ? (
+        <p className="ct-muted">What we’re working on for you, and where it’s up to, will appear here.</p>
+      ) : (
+        <ul className="ct-list ct-activity">
+          {activity.map((a) => (
+            <li key={a.id}>
+              <span className="ct-activity-top">
+                <span className={`ct-area ct-area-${a.area}`}>{AREA_LABELS[a.area]}</span>
+                <span className="ct-when">{when(a.created_at)}</span>
+              </span>
+              <span>{a.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -146,13 +158,21 @@ export const CLIENT_TABS_STYLES = `
   .ct-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
   .ct-list li { display: flex; flex-direction: column; gap: 2px; font-size: 15px; color: #3a4a62; line-height: 1.5; }
   .ct-when { font-size: 12px; color: #8a97ab; }
-  .ct-sub { display: flex; gap: 8px; margin-bottom: 16px; }
-  .ct-subtab { padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(122,178,255,0.3); background: white; color: #4a5a72; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .ct-bullets li { display: list-item; margin-left: 18px; list-style: disc; }
+  .ct-bullets li::marker { color: #2d7fe0; }
+  .ct-from { font-size: 14px; color: #5a6b82; margin: 0 0 12px; }
+  .ct-from-link { color: #2d7fe0; font-weight: 700; text-decoration: none; }
+  .ct-activity li { padding-bottom: 12px; border-bottom: 1px solid rgba(122,178,255,0.15); }
+  .ct-activity li:last-child { border-bottom: none; padding-bottom: 0; }
+  .ct-activity-top { display: flex; align-items: center; gap: 8px; }
+  .ct-area { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef4fc; color: #2d7fe0; }
+  .ct-area-keywords { background: #f1edfd; color: #6b46c1; }
+  .ct-area-backlinks { background: #e7f7ee; color: #138a4b; }
+  .ct-area-audit { background: #fff4e5; color: #9a5b00; }
   .ct-reports { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .ct-report { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(122,178,255,0.25); text-decoration: none; background: white; }
   .ct-report:hover { border-color: #2d7fe0; }
   .ct-report-month { font-size: 16px; font-weight: 800; color: #16243a; }
   .ct-report-head { font-size: 15px; color: #3a4a62; line-height: 1.5; }
   .ct-report-open { font-size: 14px; font-weight: 700; color: #2d7fe0; }
-  .ct-subtab.on { background: #2d7fe0; border-color: #2d7fe0; color: white; }
 `;

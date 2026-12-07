@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/api-auth";
+import { toLatest } from "@/lib/reports/types";
 
 /**
  * GET /api/dashboard/reports
  *
- * The signed-in client's PUBLISHED monthly reports, newest first: month and
- * publish date only. Drafts and the internal facts behind a report are never returned.
+ * The signed-in client's PUBLISHED monthly reports, newest first: month, publish
+ * date and headline, plus the newest report's highlights, work and next steps for
+ * the Overview tab. Drafts and the internal facts behind a report are never returned.
  */
 export async function GET(request: NextRequest) {
   const user = await getAuthenticatedUser(request);
@@ -26,7 +28,12 @@ export async function GET(request: NextRequest) {
     console.error("[dashboard reports]", error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
-  const response = NextResponse.json({ reports: data ?? [] });
+  let latest = null;
+  if (data?.length) {
+    const { data: newest } = await supabase.from("monthly_reports").select("id, month, content").eq("id", data[0].id).eq("status", "published").maybeSingle();
+    if (newest) latest = toLatest(newest);
+  }
+  const response = NextResponse.json({ reports: data ?? [], latest });
   response.headers.set("Cache-Control", "private, max-age=60");
   return response;
 }

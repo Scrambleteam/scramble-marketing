@@ -222,3 +222,18 @@ export function socialChange(now: number | null, before: number | null, started:
   if (diff === 0) return "Same as last month";
   return `${diff > 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("en-GB")} since last month`;
 }
+
+/** The newest published report's lists, shown on the client's Overview tab */
+export interface LatestReportSummary {
+  id: string;
+  month: string;
+  highlights: string[];
+  workCompleted: string[];
+  nextSteps: string[];
+}
+
+export function toLatest(r: { id: string; month: string; content: unknown }): LatestReportSummary {
+  const c = (r.content ?? {}) as Partial<ReportContent>;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return { id: r.id, month: r.month, highlights: list(c.highlights), workCompleted: list(c.workCompleted), nextSteps: list(c.nextSteps) };
+}
