@@ -8,6 +8,7 @@
 import { createAdminSupabaseClient } from "../supabase";
 import { crawlSite } from "./crawl";
 import { Finding, buildFindings, summarise } from "./checks";
+import { logActivity } from "../activity";
 
 export interface AuditRunResult {
   auditId: string;
@@ -79,11 +80,26 @@ export async function runSiteAudit(clientId: string, by: string, urlOverride?: s
       .eq("id", audit.id);
 
     const inbox = await postToInbox(clientId, findings, crawl.truncated);
+    const counts = [
+      summary.critical && `${summary.critical} critical`,
+      summary.important && `${summary.important} important`,
+      summary.minor && `${summary.minor} minor`,
+    ].filter(Boolean).join(", ");
+    await logActivity(
+      supabase,
+      clientId,
+      "audit",
+      `Audited ${startUrl}: ${summary.pages_crawled} page${summary.pages_crawled === 1 ? "" : "s"} checked${crawl.truncated ? " (stopped early)" : ""}, ` +
+        (findings.length ? `${findings.length} issue type${findings.length === 1 ? "" : "s"} found (${counts})` : "no issues found") +
+        (inbox.verifiedFixed ? `. ${inbox.verifiedFixed} earlier issue${inbox.verifiedFixed === 1 ? "" : "s"} verified fixed` : ""),
+      by
+    );
     return { auditId: audit.id, startUrl, summary, findings, inbox };
   } catch (err) {
     const message = err instanceof Error ? err.message : "The audit failed";
     console.error("[site audit]", err);
     await supabase.from("site_audits").update({ status: "failed", finished_at: new Date().toISOString(), error: message }).eq("id", audit.id);
+    await logActivity(supabase, clientId, "audit", `The audit of ${startUrl} failed: ${message}`, by);
     return { error: message, status: 502 };
   }
 }

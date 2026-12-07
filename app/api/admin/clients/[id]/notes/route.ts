@@ -6,11 +6,13 @@ import { TEAM_MEMBERS } from "@/lib/workspace";
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 // Team members can add these; 'system' entries are written by the server only
 const USER_NOTE_TYPES = ["note", "action", "alert"];
+const ACTIVITY_AREAS = ["seo", "keywords", "backlinks", "audit"];
 
 /**
  * GET /api/admin/clients/[id]/notes
  *
- * Admin only. The client's activity timeline, newest first (latest 200).
+ * Admin only. The client's activity timeline, newest first (latest 300).
+ * ?area=seo|keywords|backlinks|audit shows one tab's updates; ?area=notes the team's own notes.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const admin = await getAdminUser(request);
@@ -19,13 +21,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
+  const area = request.nextUrl.searchParams.get("area");
   const supabase = createAdminSupabaseClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("client_notes")
-    .select("id, created_at, type, content, author")
-    .eq("scramble_user_id", id)
-    .order("created_at", { ascending: false })
-    .limit(200);
+    .select("id, created_at, type, content, author, area")
+    .eq("scramble_user_id", id);
+  if (area === "notes") query = query.is("area", null);
+  else if (area && ACTIVITY_AREAS.includes(area)) query = query.eq("area", area);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(300);
 
   if (error) {
     console.error("[admin notes GET]", error);

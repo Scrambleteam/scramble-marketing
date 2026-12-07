@@ -57,7 +57,11 @@ export default function SeoSuggestions({
     setRunning(true);
     setError("");
     setMessage("");
-    const res = await authFetch(`/api/admin/clients/${clientId}/seo`, { method: "POST" });
+    const res = await authFetch(`/api/admin/clients/${clientId}/seo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ by: member }),
+    });
     const data = await res.json().catch(() => ({}));
     setRunning(false);
     if (!res.ok) return setError(data.error || "The analysis didn't run.");

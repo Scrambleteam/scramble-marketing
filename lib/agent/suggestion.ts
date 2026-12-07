@@ -9,6 +9,7 @@
  * and approves it, as for every other job.
  */
 
+import { logActivity, short } from "../activity";
 import { createAdminSupabaseClient } from "../supabase";
 import { AGENT_MODELS, DEFAULT_MODEL, costUsd } from "./models";
 import { FINDING_TO_JOB } from "./task-info";
@@ -50,8 +51,10 @@ export async function sendSuggestionToAgent(
   const finding = s.dedupe_key.slice("audit:".length);
 
   // Mark it as being worked on, so the inbox shows it has gone to the agent
-  const markStarted = () =>
-    supabase.from("seo_suggestions").update({ status: "in_progress", status_by: "Agent lab", status_at: new Date().toISOString(), owner: by, updated_at: new Date().toISOString() }).eq("id", s.id).in("status", ["new", "accepted"]);
+  const markStarted = async () => {
+    await supabase.from("seo_suggestions").update({ status: "in_progress", status_by: "Agent lab", status_at: new Date().toISOString(), owner: by, updated_at: new Date().toISOString() }).eq("id", s.id).in("status", ["new", "accepted"]);
+    await logActivity(supabase, s.scramble_user_id, "seo", `Sent "${short(s.summary)}" to the agent to fix`, by);
+  };
 
   // 1. A specialised job already handles it
   const job = FINDING_TO_JOB[finding];

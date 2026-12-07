@@ -81,10 +81,21 @@ export const NOTE_TYPES = {
 
 export type NoteType = keyof typeof NOTE_TYPES;
 
+/** Which tab an automatic update came from. Notes the team writes have none. */
+export const ACTIVITY_AREAS = {
+  seo: "SEO",
+  keywords: "Keywords",
+  backlinks: "Backlinks",
+  audit: "Audit",
+} as const;
+
+export type ActivityArea = keyof typeof ACTIVITY_AREAS;
+
 export interface ClientNote {
   id: string;
   created_at: string;
   type: NoteType;
   content: string;
   author: string;
+  area?: ActivityArea | null;
 }

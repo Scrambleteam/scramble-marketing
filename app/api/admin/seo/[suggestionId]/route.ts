@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
+import { logActivity, short } from "@/lib/activity";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const STATUSES = ["new", "accepted", "in_progress", "done", "dismissed"];
 const RATINGS = ["useful", "not_useful"];
+const STATUS_LABELS: Record<string, string> = { new: "new", accepted: "accepted", in_progress: "in progress", done: "done", dismissed: "dismissed" };
 
 /**
  * PATCH /api/admin/seo/[suggestionId]
@@ -60,8 +62,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from("seo_suggestions")
     .update(updates)
     .eq("id", suggestionId)
-    .select("id, status, status_by, status_at, owner, rating, rating_by, note")
+    .select("id, scramble_user_id, summary, status, status_by, status_at, owner, rating, rating_by, note")
     .single();
   if (error || !data) return NextResponse.json({ error: "Suggestion not found" }, { status: 404 });
-  return NextResponse.json({ suggestion: data });
+
+  const what = `"${short(data.summary)}"`;
+  const said: string[] = [];
+  if ("status" in body) said.push(`Marked ${what} as ${STATUS_LABELS[body.status] ?? body.status}`);
+  if ("owner" in body) said.push(body.owner ? `Assigned ${what} to ${body.owner}` : `Unassigned ${what}`);
+  if ("rating" in body) said.push(body.rating ? `Rated ${what} ${body.rating === "useful" ? "useful" : "not useful"}` : `Cleared the rating on ${what}`);
+  if ("note" in body) said.push(updates.note ? `Noted on ${what}: ${short(updates.note, 200)}` : `Cleared the note on ${what}`);
+  if (said.length) await logActivity(supabase, data.scramble_user_id, "seo", said.join(". "), body.by);
+
+  const { id: sid, status, status_by, status_at, owner, rating, rating_by, note } = data;
+  return NextResponse.json({ suggestion: { id: sid, status, status_by, status_at, owner, rating, rating_by, note } });
 }

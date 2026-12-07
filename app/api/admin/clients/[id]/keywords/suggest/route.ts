@@ -4,6 +4,7 @@ import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { agentConfigured, MONTHLY_BUDGET_USD, spentThisMonth } from "@/lib/agent/run";
 import { suggestKeywords } from "@/lib/keyword-suggest";
+import { logActivity } from "@/lib/activity";
 
 export const maxDuration = 60;
 
@@ -44,5 +45,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: "Couldn't save the suggestions" }, { status: 500 });
     }
   }
+  await logActivity(
+    supabase,
+    id,
+    "keywords",
+    fresh.length
+      ? `Agent suggested ${fresh.length} new search${fresh.length === 1 ? "" : "es"} to review: ${fresh.slice(0, 5).map((f) => `"${f.keyword}"`).join(", ")}${fresh.length > 5 ? "…" : ""}`
+      : "Agent looked for new searches but found none that weren't already on the list",
+    input.by
+  );
   return NextResponse.json({ added: fresh.length, skipped: result.suggestions.length - fresh.length });
 }

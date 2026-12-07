@@ -2,12 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/api-client";
-import { ClientNote, NOTE_TYPES, NoteType } from "@/lib/workspace";
+import { ACTIVITY_AREAS, ActivityArea, ClientNote, NOTE_TYPES, NoteType } from "@/lib/workspace";
 import TeamMemberPicker, { TeamMember } from "./TeamMemberPicker";
 
 const ADDABLE: NoteType[] = ["note", "action", "alert"];
 
-/** Add notes and see the client's history, newest first. */
+type Filter = "all" | "notes" | ActivityArea;
+const FILTERS: [Filter, string][] = [
+  ["all", "Everything"],
+  ["notes", "Team notes"],
+  ...(Object.keys(ACTIVITY_AREAS) as ActivityArea[]).map((k) => [k, ACTIVITY_AREAS[k]] as [Filter, string]),
+];
+
+/**
+ * Add notes and see the client's history, newest first: the team's notes plus
+ * every update from the SEO, Keywords, Backlinks and Audit tabs.
+ */
 export default function ActivityTimeline({
   clientId,
   member,
@@ -23,16 +33,24 @@ export default function ActivityTimeline({
   const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const changeFilter = (f: Filter) => {
+    if (f === filter) return;
+    setNotes(null);
+    setLoadError(false);
+    setFilter(f);
+  };
 
   useEffect(() => {
-    authFetch(`/api/admin/clients/${clientId}/notes`)
+    authFetch(`/api/admin/clients/${clientId}/notes${filter === "all" ? "" : `?area=${filter}`}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => setNotes(d.notes))
       .catch(() => {
         setLoadError(true);
         setNotes([]);
       });
-  }, [clientId]);
+  }, [clientId, filter]);
 
   const add = async () => {
     if (!member) {
@@ -53,7 +71,8 @@ export default function ActivityTimeline({
       setError(data.error || "Could not add the note.");
       return;
     }
-    setNotes((n) => [data.note, ...(n || [])]);
+    if (filter === "all" || filter === "notes") setNotes((n) => [data.note, ...(n || [])]);
+    else changeFilter("all");
     setContent("");
     setType("note");
   };
@@ -88,18 +107,36 @@ export default function ActivityTimeline({
         </div>
       </div>
 
+      <div className="act-filters" role="group" aria-label="Show">
+        {FILTERS.map(([key, label]) => (
+          <button key={key} type="button" className={`act-filter ${filter === key ? "on" : ""}`} aria-pressed={filter === key} onClick={() => changeFilter(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       {notes === null ? (
         <p className="ws-help">Loading activity…</p>
       ) : loadError ? (
         <div className="sc-error">Couldn&apos;t load activity. Refresh to try again.</div>
       ) : notes.length === 0 ? (
-        <p className="ws-help">No activity yet. Notes, saved briefs and Google account changes appear here.</p>
+        <p className="ws-help">
+          {filter === "all"
+            ? "No activity yet. Notes, saved briefs, Google account changes and every update from SEO, Keywords, Backlinks and Audit appear here."
+            : filter === "notes"
+            ? "No team notes yet."
+            : `No ${ACTIVITY_AREAS[filter]} updates yet.`}
+        </p>
       ) : (
         <ol className="act-list">
           {notes.map((n) => (
-            <li key={n.id} className={`act-item ${n.type}`}>
+            <li key={n.id} className={`act-item ${n.type} ${n.area ?? ""}`}>
               <div className="act-meta">
-                <span className={`act-tag ${n.type}`}>{NOTE_TYPES[n.type]}</span>
+                {n.area ? (
+                  <span className={`act-tag area ${n.area}`}>{ACTIVITY_AREAS[n.area]}</span>
+                ) : (
+                  <span className={`act-tag ${n.type}`}>{NOTE_TYPES[n.type]}</span>
+                )}
                 <span>{n.author}</span>
                 <span>·</span>
                 <time dateTime={n.created_at}>
@@ -140,5 +177,19 @@ export const ACTIVITY_STYLES = `
   .act-tag.action { color: #1a8a4f; background: rgba(52, 199, 123, 0.12); }
   .act-tag.alert { color: #a86a0c; background: rgba(244, 185, 66, 0.16); }
   .act-tag.system { color: #5a6b82; background: rgba(122, 178, 255, 0.12); }
+  .act-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: -8px; }
+  .act-filter {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(122, 178, 255, 0.3); cursor: pointer;
+    background: white; color: #5a6b82; font-family: inherit; font-size: 13px; font-weight: 600;
+  }
+  .act-filter.on { background: #16243a; border-color: #16243a; color: white; }
+  .act-tag.area.seo { color: #2d7fe0; background: rgba(74, 158, 255, 0.12); }
+  .act-tag.area.keywords { color: #6a3fb0; background: #efe6fb; }
+  .act-tag.area.backlinks { color: #17653a; background: #ddf3e6; }
+  .act-tag.area.audit { color: #a86a0c; background: rgba(244, 185, 66, 0.16); }
+  .act-item.system.seo { border-left-color: #4a9eff; }
+  .act-item.system.keywords { border-left-color: #9a6ad6; }
+  .act-item.system.backlinks { border-left-color: #34c77b; }
+  .act-item.system.audit { border-left-color: #f4b942; }
   .act-content { font-size: 15px; color: #16243a; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
 `;

@@ -15,6 +15,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminSupabaseClient } from "../supabase";
+import { logActivity, short } from "../activity";
 import { callJson } from "../agent/call";
 import { AgentModel, costUsd } from "../agent/models";
 import { MONTHLY_BUDGET_USD, agentConfigured, spentThisMonth } from "../agent/run";
@@ -243,11 +244,21 @@ async function research(supabase: Supabase, clientId: string, runId: string, ctx
         );
     }
     await finish({ status: "done", result_count: rows.length });
+    await logActivity(
+      supabase,
+      clientId,
+      "backlinks",
+      rows.length
+        ? `Agent found ${rows.length} new link prospect${rows.length === 1 ? "" : "s"} to review: ${rows.slice(0, 4).map((r) => r.site_domain).join(", ")}${rows.length > 4 ? "…" : ""}`
+        : "Agent researched link prospects but found no new ones",
+      by
+    );
   } catch (err) {
     console.error("[backlink research]", err);
     const message =
       err instanceof Anthropic.APIError ? `Anthropic error ${err.status}: ${err.message}` : err instanceof Error ? err.message : "The research failed";
     await finish({ status: "failed", error: message.slice(0, 500) });
+    await logActivity(supabase, clientId, "backlinks", `Link prospect research failed: ${short(message, 200)}`, by);
   }
 }
 
@@ -378,6 +389,7 @@ export async function draftPitch(clientId: string, prospectId: string, by: strin
     });
     if (error) throw new Error("Couldn't save the draft");
     await supabase.from("client_prospects").update({ status: "drafted" }).eq("id", prospect.id);
+    await logActivity(supabase, clientId, "backlinks", `Agent drafted a pitch to ${prospect.site_domain} ("${short(subject, 60)}"), waiting for approval`, by);
     if (run) {
       await supabase
         .from("backlink_agent_runs")
