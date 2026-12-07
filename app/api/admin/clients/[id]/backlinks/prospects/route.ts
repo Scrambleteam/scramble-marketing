@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { logActivity, short } from "@/lib/activity";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
@@ -86,6 +87,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         .select("id");
       if (error) return bad("Couldn't save", 500);
       if (!data?.length) return bad("A pitch is already drafted for this one");
+      const { data: p } = await supabase.from("client_prospects").select("name, site_domain").eq("id", input.prospect_id).maybeSingle();
+      const reason = input.decision === "reject" ? text(input.reason, 300) : null;
+      await logActivity(
+        supabase,
+        id,
+        "backlinks",
+        `${input.decision === "approve" ? "Approved" : "Rejected"} the link prospect ${p ? `${p.name} (${p.site_domain})` : ""}${reason ? `: ${short(reason, 150)}` : ""}`,
+        input.by
+      );
       return NextResponse.json({ ok: true });
     }
 
@@ -121,6 +131,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         created_by: input.by,
       });
       if (error) return error.code === "23505" ? bad("That site is already on the list") : bad("Couldn't save", 500);
+      await logActivity(supabase, id, "backlinks", `Added the link prospect ${name} (${domain})`, input.by);
       return NextResponse.json({ ok: true });
     }
   }

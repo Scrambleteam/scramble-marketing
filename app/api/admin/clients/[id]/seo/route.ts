@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { runSeoAnalysis } from "@/lib/seo-run";
+import { TEAM_MEMBERS } from "@/lib/workspace";
+import { logActivity } from "@/lib/activity";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const COLUMNS = "id, created_at, kind, subject, summary, recommendation, evidence, last_seen_at, status, status_by, status_at";
@@ -34,7 +36,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params;
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Client not found" }, { status: 404 });
 
+  const input = await request.json().catch(() => null);
+  const by = TEAM_MEMBERS.includes(input?.by) ? (input.by as string) : "Scramble";
   const result = await runSeoAnalysis(id);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  await logActivity(
+    createAdminSupabaseClient(),
+    id,
+    "seo",
+    `Ran the SEO analysis: ${result.found} suggestion${result.found === 1 ? "" : "s"} found` + (result.skipped?.length ? ` (skipped: ${result.skipped.join("; ")})` : ""),
+    by
+  );
   return NextResponse.json(result);
 }

@@ -8,6 +8,7 @@
  * one bad day doesn't count. Pages that block us or don't load change nothing.
  */
 
+import { logActivity } from "../activity";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { auditFetch } from "@/lib/site-audit/fetch";
 import type { Rel } from "./record";
@@ -144,7 +145,20 @@ export async function checkAndSave(supabase: SupabaseClient, row: Row, hosts: st
   }
 
   await supabase.from("client_backlinks").update(update).eq("id", row.id);
-  return (update.status as string) ?? row.status;
+  const status = (update.status as string) ?? row.status;
+  // New and lost links go in the client's activity timeline
+  if (status !== row.status && (status === "live" || status === "lost")) {
+    await logActivity(
+      supabase,
+      row.scramble_user_id,
+      "backlinks",
+      status === "live"
+        ? `Link is live on ${row.source_url}${update.rel ? ` (${update.rel})` : ""}${update.anchor_text ? `, anchor text "${update.anchor_text}"` : ""}`
+        : `Link lost on ${row.source_url}: ${outcome.kind === "missing" ? outcome.detail : "no longer found"}`,
+      "Link check"
+    );
+  }
+  return status;
 }
 
 const SELECT = "id, scramble_user_id, source_url, status, first_live_at, misses";

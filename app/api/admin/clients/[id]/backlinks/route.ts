@@ -5,6 +5,7 @@ import { TEAM_MEMBERS } from "@/lib/workspace";
 import { DIRECTORIES, LISTING_STATUSES, PROFILE_FIELDS } from "@/lib/backlinks/directories";
 import { domainOf } from "@/lib/backlinks/record";
 import { checkClientLinks } from "@/lib/backlinks/check";
+import { logActivity } from "@/lib/activity";
 
 export const maxDuration = 60;
 
@@ -79,6 +80,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .from("client_listing_profiles")
       .upsert({ scramble_user_id: id, details, updated_by: input.by, updated_at: now, approved_by: null, approved_at: null });
     if (error) return NextResponse.json({ error: "Couldn't save" }, { status: 500 });
+    await logActivity(supabase, id, "backlinks", "Saved the business details for listings (they need approving again)", input.by);
     return NextResponse.json({ ok: true });
   }
 
@@ -89,6 +91,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .eq("scramble_user_id", id)
       .select("scramble_user_id");
     if (error || !data?.length) return NextResponse.json({ error: "Save the details first" }, { status: 400 });
+    await logActivity(supabase, id, "backlinks", "Approved the business details for listings", input.by);
     return NextResponse.json({ ok: true });
   }
 
@@ -102,11 +105,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       listingUrl = url;
     }
     const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) || null : null;
+    const { data: before } = await supabase.from("client_listings").select("status, listing_url").eq("scramble_user_id", id).eq("directory", input.directory).maybeSingle();
     const { error } = await supabase.from("client_listings").upsert(
       { scramble_user_id: id, directory: input.directory, status: input.status, listing_url: listingUrl, note, updated_by: input.by, updated_at: now },
       { onConflict: "scramble_user_id,directory" }
     );
     if (error) return NextResponse.json({ error: "Couldn't save" }, { status: 500 });
+
+    const dirName = DIRECTORIES.find((d) => d.key === input.directory)?.name ?? input.directory;
+    const said: string[] = [];
+    if ((before?.status ?? "not_started") !== input.status) said.push(`${dirName}: ${LISTING_STATUSES[input.status as keyof typeof LISTING_STATUSES]}`);
+    if ((before?.listing_url ?? null) !== listingUrl) said.push(listingUrl ? `${said.length ? "listing" : `${dirName}: listing`} ${listingUrl}` : `${said.length ? "listing link" : `${dirName}: listing link`} removed`);
+    if (said.length) await logActivity(supabase, id, "backlinks", said.join(", "), input.by);
 
     // A live listing page is a backlink: add it to the record (once) and check it
     if (listingUrl && (input.status === "live" || input.status === "already_listed") && !NOT_LINK_PAGES.has(input.directory)) {

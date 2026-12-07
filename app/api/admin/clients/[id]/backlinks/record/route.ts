@@ -4,6 +4,7 @@ import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { CHANNELS, LINK_ORIGINS, MAX_FOLLOW_UPS, OUTREACH_STATUSES, QUALITY, domainOf } from "@/lib/backlinks/record";
 import { checkClientLinks } from "@/lib/backlinks/check";
+import { logActivity, short } from "@/lib/activity";
 
 export const maxDuration = 60;
 
@@ -82,6 +83,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .select("id")
       .single();
     if (error) return error.code === "23505" ? bad("That page is already in the record") : bad("Couldn't save", 500);
+    await logActivity(supabase, id, "backlinks", `Added a link from ${page.url} (${LINK_ORIGINS[origin as keyof typeof LINK_ORIGINS] ?? origin}) to the record`, input.by);
     await checkClientLinks(supabase, id, data.id);
     return NextResponse.json({ ok: true, id: data.id });
   };
@@ -101,19 +103,36 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         patch.quality = input.quality || null;
       }
       if ("note" in input) patch.note = text(input.note, 500);
-      const { error } = await supabase.from("client_backlinks").update(patch).eq("id", input.link_id).eq("scramble_user_id", id);
-      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+      const { data: link, error } = await supabase.from("client_backlinks").update(patch).eq("id", input.link_id).eq("scramble_user_id", id).select("source_url").maybeSingle();
+      if (error) return bad("Couldn't save", 500);
+      if (link) {
+        const said = [
+          "quality" in patch ? (patch.quality ? `quality ${QUALITY[patch.quality as keyof typeof QUALITY]}` : "quality cleared") : "",
+          "note" in patch ? (patch.note ? `note: ${short(patch.note as string, 150)}` : "note cleared") : "",
+        ].filter(Boolean);
+        if (said.length) await logActivity(supabase, id, "backlinks", `Link from ${link.source_url}: ${said.join(", ")}`, input.by);
+      }
+      return NextResponse.json({ ok: true });
     }
 
     case "delete_link": {
       if (!UUID_RE.test(input.link_id ?? "")) return bad("Unknown link");
-      const { error } = await supabase.from("client_backlinks").delete().eq("id", input.link_id).eq("scramble_user_id", id);
-      return error ? bad("Couldn't delete", 500) : NextResponse.json({ ok: true });
+      const { data: gone, error } = await supabase.from("client_backlinks").delete().eq("id", input.link_id).eq("scramble_user_id", id).select("source_url");
+      if (error) return bad("Couldn't delete", 500);
+      if (gone?.[0]) await logActivity(supabase, id, "backlinks", `Removed the link from ${gone[0].source_url} from the record`, input.by);
+      return NextResponse.json({ ok: true });
     }
 
     case "check": {
       if (input.link_id && !UUID_RE.test(input.link_id)) return bad("Unknown link");
       const results = await checkClientLinks(supabase, id, input.link_id || undefined);
+      await logActivity(
+        supabase,
+        id,
+        "backlinks",
+        `Checked ${results.checked} link${results.checked === 1 ? "" : "s"} by hand: ${results.live} live, ${results.lost} lost` + (results.skipped ? `, ${results.skipped} left for next time` : ""),
+        input.by
+      );
       return NextResponse.json({ ok: true, ...results });
     }
 
@@ -132,7 +151,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         created_by: input.by,
         updated_by: input.by,
       });
-      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+      if (error) return bad("Couldn't save", 500);
+      await logActivity(supabase, id, "backlinks", `Logged outreach to ${page.domain} by ${CHANNELS[input.channel as keyof typeof CHANNELS].toLowerCase()}`, input.by);
+      return NextResponse.json({ ok: true });
     }
 
     case "edit_draft":
@@ -154,9 +175,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         .eq("scramble_user_id", id)
         .not("body", "is", null)
         .in("status", ["drafted", "approved"])
-        .select("id");
+        .select("id, site_domain");
       if (error) return bad("Couldn't save", 500);
       if (!data?.length) return bad("Only unsent drafts can be changed");
+      await logActivity(
+        supabase,
+        id,
+        "backlinks",
+        input.action === "edit_draft" ? `Edited the pitch to ${data[0].site_domain} (it needs approving again)` : `Approved the pitch to ${data[0].site_domain}, ready to send`,
+        input.by
+      );
       return NextResponse.json({ ok: true });
     }
 
@@ -166,7 +194,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!UUID_RE.test(input.outreach_id ?? "")) return bad("Unknown outreach");
       const { data: row } = await supabase
         .from("client_outreach")
-        .select("id, status, follow_ups, sent_at, body, approved_at")
+        .select("id, site_domain, status, follow_ups, sent_at, body, approved_at, contact, note")
         .eq("id", input.outreach_id)
         .eq("scramble_user_id", id)
         .maybeSingle();
@@ -199,7 +227,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
 
       const { error } = await supabase.from("client_outreach").update(patch).eq("id", row.id);
-      return error ? bad("Couldn't save", 500) : NextResponse.json({ ok: true });
+      if (error) return bad("Couldn't save", 500);
+      const said =
+        input.action === "follow_up" ? [`follow-up ${patch.follow_ups} of ${MAX_FOLLOW_UPS} sent`] :
+        input.action === "won_link" ? ["won a link"] :
+        [
+          patch.status && patch.status !== row.status ? OUTREACH_STATUSES[patch.status as keyof typeof OUTREACH_STATUSES] : "",
+          "contact" in patch && patch.contact !== row.contact ? (patch.contact ? `contact ${patch.contact}` : "contact cleared") : "",
+          "note" in patch && patch.note !== row.note ? (patch.note ? `note: ${short(patch.note as string, 150)}` : "note cleared") : "",
+        ].filter(Boolean);
+      if (said.length) await logActivity(supabase, id, "backlinks", `Outreach to ${row.site_domain}: ${said.join(", ")}`, input.by);
+      return NextResponse.json({ ok: true });
     }
   }
 
