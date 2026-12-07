@@ -21,12 +21,14 @@ export async function spentThisMonth(): Promise<number> {
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
   const supabase = createAdminSupabaseClient();
-  const [{ data }, { data: fb }, { data: bl }] = await Promise.all([
+  const [{ data }, { data: fb }, { data: bl }, { data: mr }] = await Promise.all([
     supabase.from("agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
     supabase.from("agent_feedback").select("cost_usd").gte("created_at", start.toISOString()),
     supabase.from("backlink_agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
+    // A redraft replaces the report's cost, so only the latest draft per report is counted here
+    supabase.from("monthly_reports").select("cost_usd").gte("generated_at", start.toISOString()),
   ]);
-  return [...(data ?? []), ...(fb ?? []), ...(bl ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+  return [...(data ?? []), ...(fb ?? []), ...(bl ?? []), ...(mr ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
 }
 
 export interface AgentRunRow {

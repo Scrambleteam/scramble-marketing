@@ -150,3 +150,13 @@ export async function mergePullRequest(repo: Repo, number: number, expectedSha: 
 export async function commentOnPullRequest(repo: Repo, number: number, body: string) {
   await gh(`/repos/${repo.full}/issues/${number}/comments`, { method: "POST", body: JSON.stringify({ body }) });
 }
+
+/** Pull requests merged into `base` between two dates (ISO), newest first, up to 100 */
+export async function listMergedPullRequests(repo: Repo, base: string, from: string, to: string): Promise<{ number: number; title: string; mergedAt: string }[]> {
+  const prs = await gh<{ number: number; title: string; merged_at: string | null }[]>(
+    `/repos/${repo.full}/pulls?state=closed&base=${encodeURIComponent(base)}&sort=updated&direction=desc&per_page=100`
+  );
+  return prs
+    .filter((p) => p.merged_at && p.merged_at >= from && p.merged_at < to)
+    .map((p) => ({ number: p.number, title: p.title, mergedAt: p.merged_at as string }));
+}

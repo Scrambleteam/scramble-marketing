@@ -9,6 +9,7 @@ import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { servicesForTier, TierKey, ServiceKey } from "@/lib/tiers";
 import type { PublicUpdate } from "@/lib/client-updates";
 import ClientDashboardView, { DashboardMetrics } from "@/components/dashboard/ClientDashboardView";
+import type { ReportLink } from "@/components/dashboard/ClientTabs";
 
 interface Profile {
   email: string;
@@ -24,6 +25,7 @@ export default function ClientDashboard() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   // Published updates only: what the Scramble team has chosen to share
   const [updates, setUpdates] = useState<PublicUpdate[] | null>(null);
+  const [reports, setReports] = useState<ReportLink[] | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -51,6 +53,11 @@ export default function ClientDashboard() {
           .then((r) => (r.ok ? r.json() : { updates: [] }))
           .then((d) => setUpdates(d.updates))
           .catch(() => setUpdates([]));
+
+        authFetch("/api/dashboard/reports")
+          .then((r) => (r.ok ? r.json() : { reports: [] }))
+          .then((d) => setReports(d.reports))
+          .catch(() => setReports([]));
       }
       setLoading(false);
     })();
@@ -86,6 +93,8 @@ export default function ClientDashboard() {
       services={profile.services?.length ? profile.services : servicesForTier(profile.tier)}
       metrics={metrics}
       updates={updates}
+      reports={reports}
+      reportHref={(reportId) => `/dashboard/reports/${reportId}`}
       nav={
         <nav className="sc-nav">
           <div className="sc-nav-inner">

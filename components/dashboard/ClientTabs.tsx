@@ -1,6 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { PublicUpdate, UPDATE_KINDS, UpdateKind } from "@/lib/client-updates";
+import { monthLabel } from "@/lib/reports/types";
+
+/** A published monthly report in the client's list */
+export interface ReportLink {
+  id: string;
+  month: string;
+  published_at: string;
+  headline: string | null;
+}
 
 // Tab bar and the Overview / Reports / Work in progress tab bodies of the
 // client dashboard. Everything shown here is content the Scramble team has
@@ -63,25 +73,55 @@ export function OverviewTab({ updates }: { updates: PublicUpdate[] | null }) {
   );
 }
 
-/** Weekly and monthly reports. The reports themselves arrive in the next release. */
-export function ReportsTab({ sub, onSub }: { sub: "weekly" | "monthly"; onSub: (s: "weekly" | "monthly") => void }) {
+/** Weekly summaries (coming) and the published monthly reports */
+export function ReportsTab({
+  sub,
+  onSub,
+  reports,
+  reportHref,
+}: {
+  sub: "weekly" | "monthly";
+  onSub: (s: "weekly" | "monthly") => void;
+  /** Published monthly reports, newest first; null while loading */
+  reports: ReportLink[] | null;
+  reportHref: (id: string) => string;
+}) {
   return (
     <>
       <div className="ct-sub" role="tablist" aria-label="Report type">
-        {(["weekly", "monthly"] as const).map((k) => (
+        {(["monthly", "weekly"] as const).map((k) => (
           <button key={k} role="tab" aria-selected={sub === k} className={`ct-subtab ${sub === k ? "on" : ""}`} onClick={() => onSub(k)}>
             {k === "weekly" ? "Weekly" : "Monthly"}
           </button>
         ))}
       </div>
-      <section className="ct-card">
-        <h2 className="ct-card-title">{sub === "weekly" ? "Weekly summaries" : "Monthly reports"}</h2>
-        <p className="ct-muted">
-          {sub === "weekly"
-            ? "A short summary of your week will appear here every week."
-            : "A fuller report with the work we completed and what’s next will appear here each month."}
-        </p>
-      </section>
+      {sub === "weekly" ? (
+        <section className="ct-card">
+          <h2 className="ct-card-title">Weekly summaries</h2>
+          <p className="ct-muted">A short summary of your week will appear here every week.</p>
+        </section>
+      ) : (
+        <section className="ct-card">
+          <h2 className="ct-card-title">Monthly reports</h2>
+          {reports === null ? (
+            <p className="ct-muted">Loading…</p>
+          ) : reports.length === 0 ? (
+            <p className="ct-muted">Your first monthly report, with your results, the work we completed and what’s next, will appear here.</p>
+          ) : (
+            <ul className="ct-reports">
+              {reports.map((r) => (
+                <li key={r.id}>
+                  <Link href={reportHref(r.id)} className="ct-report">
+                    <span className="ct-report-month">{monthLabel(r.month)}</span>
+                    {r.headline && <span className="ct-report-head">{r.headline}</span>}
+                    <span className="ct-report-open">Read the report →</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -108,5 +148,11 @@ export const CLIENT_TABS_STYLES = `
   .ct-when { font-size: 12px; color: #8a97ab; }
   .ct-sub { display: flex; gap: 8px; margin-bottom: 16px; }
   .ct-subtab { padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(122,178,255,0.3); background: white; color: #4a5a72; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .ct-reports { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .ct-report { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(122,178,255,0.25); text-decoration: none; background: white; }
+  .ct-report:hover { border-color: #2d7fe0; }
+  .ct-report-month { font-size: 16px; font-weight: 800; color: #16243a; }
+  .ct-report-head { font-size: 15px; color: #3a4a62; line-height: 1.5; }
+  .ct-report-open { font-size: 14px; font-weight: 700; color: #2d7fe0; }
   .ct-subtab.on { background: #2d7fe0; border-color: #2d7fe0; color: white; }
 `;

@@ -31,11 +31,13 @@ import ClientUpdates, { CLIENT_UPDATES_STYLES } from "@/components/admin/ClientU
 import SiteAudit, { SITE_AUDIT_STYLES } from "@/components/admin/SiteAudit";
 import KeywordsTab, { KEYWORDS_STYLES } from "@/components/admin/KeywordsTab";
 import BacklinksTab, { BACKLINKS_STYLES } from "@/components/admin/BacklinksTab";
+import MonthlyReports, { MONTHLY_REPORTS_STYLES } from "@/components/admin/MonthlyReports";
 import SiteConnectionPanel, { SITE_CONNECTION_STYLES } from "@/components/admin/SiteConnectionPanel";
 import { TEAM_PICKER_STYLES, useTeamMember } from "@/components/admin/TeamMemberPicker";
 import { SectionKey, sectionIsEmpty } from "@/lib/workspace";
 
-type Tab = "overview" | "connections" | "brief" | "strategy" | "seo" | "keywords" | "backlinks" | "audit" | "changes" | "clientview" | "activity";
+type Tab = "overview" | "connections" | "brief" | "strategy" | "seo" | "keywords" | "backlinks" | "audit" | "changes" | "clientview" | "reports" | "activity";
+const TABS: Tab[] = ["overview", "connections", "brief", "strategy", "seo", "keywords", "backlinks", "audit", "changes", "clientview", "reports", "activity"];
 type Metrics = Partial<Record<"search_console" | "analytics" | "ads" | "meta_ads", ServiceData>> & { headline?: Headline | null };
 
 export default function ClientWorkspacePage() {
@@ -51,7 +53,12 @@ function ClientWorkspace() {
   const agency = useAgencyGoogle();
   const [client, setClient] = useState<AdminClient | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [tab, setTab] = useState<Tab>("overview");
+  // ?tab=reports opens a tab directly (e.g. "Back to reports" from a report page).
+  // Only rendered client-side (inside AdminShell), so reading the URL here is safe.
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    return t && TABS.includes(t) ? t : "overview";
+  });
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [metricsKey, setMetricsKey] = useState(0);
   const [metaBusinessId, setMetaBusinessId] = useState<string | null>(null);
@@ -126,6 +133,7 @@ function ClientWorkspace() {
       <style>{CHANGE_LOG_STYLES}</style>
       <style>{SEO_STYLES}</style>
       <style>{TEAM_PICKER_STYLES}</style>
+      <style>{MONTHLY_REPORTS_STYLES}</style>
       <style>{wsStyles}</style>
 
       <Link href="/admin" className="sc-link ws-back">← All clients</Link>
@@ -172,6 +180,7 @@ function ClientWorkspace() {
             ["audit", "Audit"],
             ["changes", "Changes"],
             ["clientview", "Client view"],
+            ["reports", "Reports"],
             ["activity", "Activity"],
           ] as [Tab, string][]
         ).map(([key, label]) => (
@@ -238,6 +247,10 @@ function ClientWorkspace() {
       ) : tab === "changes" ? (
         <div className="ws-section">
           <ChangeLog clientId={client.id} member={team.member} onMemberChange={team.setMember} />
+        </div>
+      ) : tab === "reports" ? (
+        <div className="ws-section">
+          <MonthlyReports clientId={client.id} companyName={client.company_name} member={team.member} onMemberChange={team.setMember} />
         </div>
       ) : tab === "activity" ? (
         <div className="ws-section">

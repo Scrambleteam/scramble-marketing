@@ -10,6 +10,8 @@ import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { clientServices, AdminClient } from "@/lib/client-status";
 import type { ClientUpdate, PublicUpdate } from "@/lib/client-updates";
 import ClientDashboardView, { DashboardMetrics, PREVIEW_BAR_STYLES } from "@/components/dashboard/ClientDashboardView";
+import type { ReportLink } from "@/components/dashboard/ClientTabs";
+import type { ReportListItem } from "@/lib/reports/types";
 
 /**
  * Admin only: the client's dashboard exactly as they see it when they log in
@@ -24,6 +26,7 @@ export default function ViewAsClientPage() {
   const [notFound, setNotFound] = useState(false);
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [updates, setUpdates] = useState<PublicUpdate[] | null>(null);
+  const [reports, setReports] = useState<ReportLink[] | null>(null);
 
   useEffect(() => {
     authClient.auth.getUser().then(({ data }) => {
@@ -54,6 +57,17 @@ export default function ViewAsClientPage() {
         )
       )
       .catch(() => setUpdates([]));
+    // Published reports only, as the client sees them
+    authFetch(`/api/admin/clients/${id}/reports`)
+      .then((r) => (r.ok ? r.json() : { reports: [] }))
+      .then((d: { reports: (ReportListItem & { headline?: string | null })[] }) =>
+        setReports(
+          d.reports
+            .filter((r) => r.status === "published" && r.published_at)
+            .map((r) => ({ id: r.id, month: r.month, published_at: r.published_at as string, headline: r.headline ?? null }))
+        )
+      )
+      .catch(() => setReports([]));
   }, [authorized, id]);
 
   if (!authorized || (!client && !notFound)) {
@@ -81,6 +95,8 @@ export default function ViewAsClientPage() {
       services={clientServices(client)}
       metrics={metrics}
       updates={updates}
+      reports={reports}
+      reportHref={(reportId) => `/admin/clients/${id}/reports/${reportId}`}
       nav={
         <nav className="sc-nav">
           <style>{PREVIEW_BAR_STYLES}</style>

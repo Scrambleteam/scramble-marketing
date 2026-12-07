@@ -9,7 +9,7 @@ import MetaShareSteps, { META_SHARE_STYLES } from "@/components/dashboard/MetaSh
 import HeadlineMeasures, { HEADLINE_STYLES } from "@/components/dashboard/HeadlineMeasures";
 import type { Headline } from "@/lib/client-metrics";
 import type { PublicUpdate } from "@/lib/client-updates";
-import { CLIENT_TABS_STYLES, ClientTab, OverviewTab, ReportsTab, TabBar, WorkTab } from "@/components/dashboard/ClientTabs";
+import { CLIENT_TABS_STYLES, ClientTab, OverviewTab, ReportLink, ReportsTab, TabBar, WorkTab } from "@/components/dashboard/ClientTabs";
 
 export type DashboardMetrics = Partial<Record<"search_console" | "analytics" | "ads" | "meta_ads", ServiceData>> & {
   headline?: Headline | null;
@@ -25,6 +25,8 @@ export default function ClientDashboardView({
   services,
   metrics,
   updates,
+  reports,
+  reportHref,
   nav,
   preview = false,
 }: {
@@ -33,11 +35,15 @@ export default function ClientDashboardView({
   metrics: DashboardMetrics | null;
   /** Published updates only */
   updates: PublicUpdate[] | null;
+  /** Published monthly reports only */
+  reports: ReportLink[] | null;
+  /** Where a report opens: the client's own page, or the admin copy in preview */
+  reportHref: (id: string) => string;
   nav: React.ReactNode;
   preview?: boolean;
 }) {
   const [tab, setTab] = useState<ClientTab>("overview");
-  const [reportSub, setReportSub] = useState<"weekly" | "monthly">("weekly");
+  const [reportSub, setReportSub] = useState<"weekly" | "monthly">("monthly");
   const [metaOpen, setMetaOpen] = useState(false);
 
   // Escape closes the Meta setup window
@@ -94,7 +100,7 @@ export default function ClientDashboardView({
         <TabBar tab={tab} onChange={setTab} />
 
         {tab === "overview" && <OverviewTab updates={updates} />}
-        {tab === "reports" && <ReportsTab sub={reportSub} onSub={setReportSub} />}
+        {tab === "reports" && <ReportsTab sub={reportSub} onSub={setReportSub} reports={reports} reportHref={reportHref} />}
         {tab === "work" && <WorkTab />}
         {tab === "live" && (
           <div className="dash-services">
