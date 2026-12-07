@@ -95,7 +95,7 @@ export default function ReportDocument({
                   <span className="rd-value">{formatMeasure(m.value, m)}</span>
                   {change && <span className={`rd-change ${change.tone}`}>{change.text}</span>}
                   {m.baseline !== null && (
-                    <span className="rd-base">When we started: {formatMeasure(m.baseline, m)}</span>
+                    <span className="rd-base">When we started tracking: {formatMeasure(m.baseline, m)}</span>
                   )}
                 </div>
               );
@@ -197,7 +197,7 @@ export default function ReportDocument({
       <footer className="rd-foot">
         Figures from Google Search Console, Google Analytics{data.measures.some((m) => m.group === "ads") ? " and Google Ads" : ""}
         {data.social?.length ? `, and ${data.social.map((x) => SOCIAL_PLATFORMS[x.platform].name).join(" and ")} as recorded by our team` : ""}.
-        {data.baselineFrom ? ` “When we started” is the 28 days up to ${fmtDate(data.baselineFrom)}, before our work began.` : ""}
+        {data.baselineFrom ? ` “When we started tracking” is the 28 days up to ${fmtDate(data.baselineFrom)}.` : ""}
         {" "}Any questions, just reply to us or get in touch with the Scramble team.
       </footer>
     </article>

@@ -87,13 +87,13 @@ async function buildTrends(client: ClientRow, monthEnd: string, workBegan: strin
     const first = sc.impressions.filter((d) => d.value > 0).map((d) => d.date).sort()[0] ?? null;
     const clicks = trimLeadingEmpty(weekly(sc.clicks, weeks), first);
     const seen = trimLeadingEmpty(weekly(sc.impressions, weeks), first);
-    if (clicks.length >= 2) trends.push({ key: "search_clicks", label: "Clicks from Google, per week", points: clicks, workBegan });
-    if (seen.length >= 2) trends.push({ key: "impressions", label: "Times seen in Google, per week", points: seen, workBegan });
+    if (clicks.length >= 2) trends.push({ key: "search_clicks", label: "Clicks from Google, per week", points: clicks });
+    if (seen.length >= 2) trends.push({ key: "impressions", label: "Times seen in Google, per week", points: seen });
   }
   if (ga) {
     const first = ga.filter((d) => d.value > 0).map((d) => d.date).sort()[0] ?? null;
     const visits = trimLeadingEmpty(weekly(ga, weeks), first);
-    if (visits.length >= 2) trends.push({ key: "sessions", label: "Website visits, per week", points: visits, workBegan });
+    if (visits.length >= 2) trends.push({ key: "sessions", label: "Website visits, per week", points: visits });
   }
   return trends;
 }
@@ -314,7 +314,7 @@ const socialLines = (data: ReportData) =>
 
 const numberLines = (data: ReportData) =>
   data.measures
-    .map((m) => `${m.label}: ${m.format === "currency" ? `£${m.value.toFixed(0)}` : m.format === "position" ? m.value.toFixed(1) : m.format === "multiplier" ? `${m.value.toFixed(1)}x` : Math.round(m.value)} (month before: ${m.previous === null ? "not available" : m.format === "position" ? m.previous.toFixed(1) : Math.round(m.previous)}${m.baseline !== null ? `; before our work began: ${Math.round(m.baseline)} in the 28 days to ${data.baselineFrom}` : ""})${m.lowerIsBetter ? " [lower is better]" : ""}`)
+    .map((m) => `${m.label}: ${m.format === "currency" ? `£${m.value.toFixed(0)}` : m.format === "position" ? m.value.toFixed(1) : m.format === "multiplier" ? `${m.value.toFixed(1)}x` : Math.round(m.value)} (month before: ${m.previous === null ? "not available" : m.format === "position" ? m.previous.toFixed(1) : Math.round(m.previous)}${m.baseline !== null ? `; when we started tracking: ${Math.round(m.baseline)} in the 28 days to ${data.baselineFrom} (call this "when we started tracking", never "before our work began": we often built the website before this)` : ""})${m.lowerIsBetter ? " [lower is better]" : ""}`)
     .join("\n");
 
 async function draftContent(clientName: string, data: ReportData, facts: ReportFacts) {
