@@ -8,10 +8,10 @@ import { authFetch } from "@/lib/api-client";
 import { isAdminEmail } from "@/lib/admin";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { clientServices, AdminClient } from "@/lib/client-status";
-import type { ClientUpdate, PublicUpdate } from "@/lib/client-updates";
 import ClientDashboardView, { DashboardMetrics, PREVIEW_BAR_STYLES } from "@/components/dashboard/ClientDashboardView";
 import type { ReportLink } from "@/components/dashboard/ClientTabs";
-import type { ReportListItem } from "@/lib/reports/types";
+import { toWorkItems, WorkItem } from "@/lib/client-activity";
+import { LatestReportSummary, ReportListItem, toLatest } from "@/lib/reports/types";
 
 /**
  * Admin only: the client's dashboard exactly as they see it when they log in
@@ -25,8 +25,9 @@ export default function ViewAsClientPage() {
   const [client, setClient] = useState<AdminClient | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [updates, setUpdates] = useState<PublicUpdate[] | null>(null);
   const [reports, setReports] = useState<ReportLink[] | null>(null);
+  const [latestReport, setLatestReport] = useState<LatestReportSummary | null | undefined>(undefined);
+  const [activity, setActivity] = useState<WorkItem[] | null>(null);
 
   useEffect(() => {
     authClient.auth.getUser().then(({ data }) => {
@@ -45,29 +46,25 @@ export default function ViewAsClientPage() {
       .then((r) => (r.ok ? r.json() : {}))
       .then(setMetrics)
       .catch(() => setMetrics({}));
-    // Same rule the client's own page uses: published items only, and only kind, text and date
-    authFetch(`/api/admin/clients/${id}/updates`)
-      .then((r) => (r.ok ? r.json() : { updates: [] }))
-      .then((d: { updates: ClientUpdate[] }) =>
-        setUpdates(
-          d.updates
-            .filter((u) => u.status === "published" && u.published_at)
-            .sort((a, b) => (b.published_at as string).localeCompare(a.published_at as string))
-            .map((u) => ({ id: u.id, kind: u.kind, body: u.body, published_at: u.published_at as string }))
-        )
-      )
-      .catch(() => setUpdates([]));
-    // Published reports only, as the client sees them
+    // Published reports only, as the client sees them; the newest fills the Overview tab
     authFetch(`/api/admin/clients/${id}/reports`)
       .then((r) => (r.ok ? r.json() : { reports: [] }))
-      .then((d: { reports: (ReportListItem & { headline?: string | null })[] }) =>
-        setReports(
-          d.reports
-            .filter((r) => r.status === "published" && r.published_at)
-            .map((r) => ({ id: r.id, month: r.month, published_at: r.published_at as string, headline: r.headline ?? null }))
-        )
-      )
-      .catch(() => setReports([]));
+      .then(async (d: { reports: (ReportListItem & { headline?: string | null })[] }) => {
+        const published = d.reports.filter((r) => r.status === "published" && r.published_at);
+        setReports(published.map((r) => ({ id: r.id, month: r.month, published_at: r.published_at as string, headline: r.headline ?? null })));
+        if (!published.length) return setLatestReport(null);
+        const full = await authFetch(`/api/admin/clients/${id}/reports/${published[0].id}`).then((r) => (r.ok ? r.json() : null));
+        setLatestReport(full?.report ? toLatest(full.report) : null);
+      })
+      .catch(() => {
+        setReports([]);
+        setLatestReport(null);
+      });
+    // Same rule as the client's own page: finished work only, as plain sentences
+    authFetch(`/api/admin/clients/${id}/notes`)
+      .then((r) => (r.ok ? r.json() : { notes: [] }))
+      .then((d: { notes: { id: string; created_at: string; area: string | null; content: string }[] }) => setActivity(toWorkItems(d.notes)))
+      .catch(() => setActivity([]));
   }, [authorized, id]);
 
   if (!authorized || (!client && !notFound)) {
@@ -94,8 +91,9 @@ export default function ViewAsClientPage() {
       companyName={client.company_name}
       services={clientServices(client)}
       metrics={metrics}
-      updates={updates}
       reports={reports}
+      latestReport={latestReport}
+      activity={activity}
       reportHref={(reportId) => `/admin/clients/${id}/reports/${reportId}`}
       nav={
         <nav className="sc-nav">
