@@ -18,10 +18,10 @@ import { createAdminSupabaseClient } from "../supabase";
 import { callJson } from "../agent/call";
 import { AgentModel, costUsd } from "../agent/models";
 import { MONTHLY_BUDGET_USD, agentConfigured, spentThisMonth } from "../agent/run";
-import { adsTotals, analyticsTotals, searchConsoleQueryRows, searchConsoleTotals } from "../google-agency";
+import { adsTotals, analyticsDailySessions, analyticsTotals, DailyPoint, searchConsoleDaily, searchConsoleQueryRows, searchConsoleTotals } from "../google-agency";
 import { githubConfigured, listMergedPullRequests, parseRepo } from "../github";
 import { DIRECTORIES, LISTING_STATUSES } from "../backlinks/directories";
-import { ReportContent, ReportData, ReportMeasure, ReportQuery, SOCIAL_PLATFORMS, monthLabel, monthPeriods } from "./types";
+import { ReportContent, ReportData, ReportMeasure, ReportQuery, ReportTrend, SOCIAL_PLATFORMS, monthLabel, monthPeriods } from "./types";
 
 const MODEL: AgentModel = "claude-opus-5-5";
 
@@ -46,6 +46,57 @@ async function attempt<T>(skipped: string[], label: string, fn: () => Promise<T>
 }
 
 /* ------------------------------------------------------------------ numbers */
+
+const DAY = 86_400_000;
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+
+/**
+ * The weeks the growth charts cover, ending on the last day of the report month:
+ * at least 13 weeks (so there's a "before" to compare), going back to four weeks
+ * before our work began when that's longer, and never more than 26 weeks.
+ */
+function trendWeeks(monthEnd: string, workBegan: string | null) {
+  const end = dayMs(monthEnd);
+  let weeks = 13;
+  if (workBegan) weeks = Math.max(weeks, Math.ceil((end - dayMs(workBegan)) / (7 * DAY)) + 4);
+  weeks = Math.min(weeks, 26);
+  return Array.from({ length: weeks }, (_, i) => {
+    const wEnd = end - (weeks - 1 - i) * 7 * DAY;
+    return { start: isoDay(wEnd - 6 * DAY), end: isoDay(wEnd) };
+  });
+}
+
+function weekly(days: DailyPoint[], weeks: { start: string; end: string }[]) {
+  return weeks.map((w) => ({ ...w, value: days.filter((d) => d.date >= w.start && d.date <= w.end).reduce((t, d) => t + d.value, 0) }));
+}
+
+/** Search Console has nothing before the site was added: drop those empty weeks rather than show a false rise from 0 */
+const trimLeadingEmpty = (points: ReportTrend["points"], firstDataDay: string | null) =>
+  firstDataDay ? points.filter((p) => p.end >= firstDataDay) : [];
+
+async function buildTrends(client: ClientRow, monthEnd: string, workBegan: string | null, skipped: string[]): Promise<ReportTrend[]> {
+  const weeks = trendWeeks(monthEnd, workBegan);
+  const range = { start: weeks[0].start, end: weeks[weeks.length - 1].end };
+  const trends: ReportTrend[] = [];
+  const [sc, ga] = await Promise.all([
+    client.site_url ? attempt(skipped, "Search Console (weekly chart)", () => searchConsoleDaily(client.site_url as string, range)) : null,
+    client.analytics_property_id ? attempt(skipped, "Google Analytics (weekly chart)", () => analyticsDailySessions(client.analytics_property_id as string, range)) : null,
+  ]);
+  if (sc) {
+    const first = sc.impressions.filter((d) => d.value > 0).map((d) => d.date).sort()[0] ?? null;
+    const clicks = trimLeadingEmpty(weekly(sc.clicks, weeks), first);
+    const seen = trimLeadingEmpty(weekly(sc.impressions, weeks), first);
+    if (clicks.length >= 2) trends.push({ key: "search_clicks", label: "Clicks from Google, per week", points: clicks, workBegan });
+    if (seen.length >= 2) trends.push({ key: "impressions", label: "Times seen in Google, per week", points: seen, workBegan });
+  }
+  if (ga) {
+    const first = ga.filter((d) => d.value > 0).map((d) => d.date).sort()[0] ?? null;
+    const visits = trimLeadingEmpty(weekly(ga, weeks), first);
+    if (visits.length >= 2) trends.push({ key: "sessions", label: "Website visits, per week", points: visits, workBegan });
+  }
+  return trends;
+}
 
 async function buildData(supabase: Supabase, client: ClientRow, month: string): Promise<ReportData> {
   const { current, previous } = monthPeriods(month);
@@ -142,7 +193,8 @@ async function buildData(supabase: Supabase, client: ClientRow, month: string): 
     }
   }
 
-  return { month, period: current, previousPeriod: previous, baselineFrom, measures, topQueries, newPageOne, skipped };
+  const trends = await buildTrends(client, current.end, baselineFrom, skipped);
+  return { month, period: current, previousPeriod: previous, baselineFrom, measures, topQueries, newPageOne, trends, skipped };
 }
 
 /* -------------------------------------------------------------------- facts */
@@ -303,6 +355,22 @@ async function draftContent(clientName: string, data: ReportData, facts: ReportF
 }
 
 /* --------------------------------------------------------------------- run */
+
+/** Re-reads the numbers and charts for a report and keeps the words and social numbers as they are. No agent call. */
+export async function refreshReportNumbers(clientId: string, reportId: string): Promise<{ data: ReportData } | { error: string; status: number }> {
+  const supabase = createAdminSupabaseClient();
+  const [{ data: client }, { data: report }] = await Promise.all([
+    supabase.from("scramble_users").select("id, company_name, site_url, analytics_property_id, ads_customer_id").eq("id", clientId).maybeSingle(),
+    supabase.from("monthly_reports").select("id, month, data").eq("id", reportId).eq("scramble_user_id", clientId).maybeSingle(),
+  ]);
+  if (!client || !report) return { error: "Report not found", status: 404 };
+  const data = await buildData(supabase, client as ClientRow, report.month);
+  const kept = (report.data as ReportData | null)?.social;
+  if (kept?.length) data.social = kept;
+  const { error } = await supabase.from("monthly_reports").update({ data }).eq("id", reportId);
+  if (error) return { error: "Couldn't save the numbers", status: 500 };
+  return { data };
+}
 
 export async function generateMonthlyReport(clientId: string, month: string, by: string): Promise<{ id: string } | { error: string; status: number }> {
   if (!agentConfigured()) return { error: "The agent isn't set up (no Anthropic key).", status: 503 };

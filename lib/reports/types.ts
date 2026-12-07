@@ -47,6 +47,18 @@ export interface SocialStat {
   /** From last month's report, when there is one */
   previousFollowers: number | null;
   previousViews: number | null;
+  /** Month-end numbers from earlier reports, oldest first (for the growth chart) */
+  history?: { month: string; followers: number | null; views: number | null }[];
+}
+
+/** A growth chart: one number per week (or per month for social) */
+export interface ReportTrend {
+  key: string;
+  label: string;
+  /** Each point covers start..end (inclusive) */
+  points: { start: string; end: string; value: number }[];
+  /** The day our work began, marked on the chart if it falls inside it */
+  workBegan?: string | null;
 }
 
 /** The numbers in a report. Safe to show the client once published. */
@@ -60,6 +72,8 @@ export interface ReportData {
   newPageOne: ReportQuery[];
   /** Entered by the team in the report editor */
   social?: SocialStat[];
+  /** Weekly growth charts (Google clicks, times seen, website visits) */
+  trends?: ReportTrend[];
   /** Sources we couldn't read this time (shown to the team only) */
   skipped?: string[];
 }
