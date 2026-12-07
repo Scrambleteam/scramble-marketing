@@ -1,8 +1,7 @@
 import type { ReportTrend } from "@/lib/reports/types";
 
 // A small single-series growth chart for the monthly report: area + 2px line,
-// recessive grid, the latest value labelled, and an optional "Our work began"
-// marker. Plain SVG so it prints into the PDF exactly as shown. Each point has a
+// recessive grid and the latest value labelled. Plain SVG so it prints into the PDF exactly as shown. Each point has a
 // hover tooltip (SVG <title>) on screen.
 
 const W = 520;
@@ -40,12 +39,6 @@ export default function TrendChart({
   const fmt = (v: number) => Math.round(v).toLocaleString("en-GB");
   const tip = (p: (typeof pts)[number]) => `${pointLabel === "week" ? `Week of ${short(p.start)}` : short(p.end)}: ${fmt(p.value)}`;
 
-  // Where our work began, if it falls inside the chart
-  let began: number | null = null;
-  if (trend.workBegan) {
-    const i = pts.findIndex((p) => p.end >= (trend.workBegan as string));
-    if (i > 0) began = x(i);
-  }
   const xTicks = pts.length > 4 ? [0, Math.floor((pts.length - 1) / 2), pts.length - 1] : pts.map((_, i) => i);
   const last = pts[pts.length - 1];
 
@@ -59,13 +52,6 @@ export default function TrendChart({
             <text x={PAD.left - 8} y={y(max * f) + 4} textAnchor="end" className="tc-axis">{fmt(max * f)}</text>
           </g>
         ))}
-        {began !== null && (
-          <g>
-            <line x1={began} x2={began} y1={PAD.top - 6} y2={y(0)} className="tc-began" />
-            {/* Label on whichever side has room */}
-            <text x={began > W / 2 ? began - 5 : began + 5} y={PAD.top - 8} textAnchor={began > W / 2 ? "end" : "start"} className="tc-axis">Our work began</text>
-          </g>
-        )}
         <path d={area} fill={BLUE} opacity={0.12} />
         <path d={line} fill="none" stroke={BLUE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {pts.map((p, i) => (
@@ -93,7 +79,6 @@ export const TREND_STYLES = `
   .tc-title { font-size: 13px; font-weight: 700; color: #5a6b82; margin-bottom: 4px; }
   .tc-svg { width: 100%; height: auto; display: block; overflow: visible; }
   .tc-grid { stroke: #e3eaf4; stroke-width: 1; }
-  .tc-began { stroke: #8a97ab; stroke-width: 1; stroke-dasharray: 3 3; }
   .tc-axis { font-size: 11px; fill: #8a97ab; font-family: inherit; }
   .tc-value { font-size: 13px; font-weight: 800; fill: #16243a; font-family: inherit; }
 `;
