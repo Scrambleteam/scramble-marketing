@@ -72,15 +72,19 @@ async function buildData(supabase: Supabase, client: ClientRow, month: string): 
       attempt(skipped, "Search Console searches", () => searchConsoleQueryRows(site, current)),
       attempt(skipped, "Search Console searches (month before)", () => searchConsoleQueryRows(site, previous)),
     ]);
+    // Search Console only has data from when the site was added, so a month before
+    // that reads as all zeros. Treat it as "no comparison", not as a fall from zero.
+    const prevOk = !!prev && prev.impressions > 0;
+    const prevRows = prevOk ? rowsBefore : null;
     if (cur) {
       measures.push(
-        { key: "search_clicks", label: "Clicks from Google", value: cur.clicks, previous: prev?.clicks ?? null, baseline: baseline("search_clicks"), format: "number", group: "search" },
-        { key: "impressions", label: "Times seen in Google", value: cur.impressions, previous: prev?.impressions ?? null, baseline: null, format: "number", group: "search" },
-        { key: "position", label: "Average position", value: cur.position, previous: prev ? prev.position : null, baseline: null, format: "position", lowerIsBetter: true, group: "search" }
+        { key: "search_clicks", label: "Clicks from Google", value: cur.clicks, previous: prevOk ? prev.clicks : null, baseline: baseline("search_clicks"), format: "number", group: "search" },
+        { key: "impressions", label: "Times seen in Google", value: cur.impressions, previous: prevOk ? prev.impressions : null, baseline: null, format: "number", group: "search" },
+        { key: "position", label: "Average position", value: cur.position, previous: prevOk ? prev.position : null, baseline: null, format: "position", lowerIsBetter: true, group: "search" }
       );
     }
     if (rowsNow) {
-      const before = new Map((rowsBefore ?? []).map((r) => [r.query, r.position]));
+      const before = new Map((prevRows ?? []).map((r) => [r.query, r.position]));
       const toQuery = (r: { query: string; clicks: number; impressions: number; position: number }): ReportQuery => ({
         query: r.query,
         clicks: r.clicks,
@@ -92,14 +96,14 @@ async function buildData(supabase: Supabase, client: ClientRow, month: string): 
         key: "page_one_keywords",
         label: "Searches on page one",
         value: rowsNow.filter((r) => r.position <= 10).length,
-        previous: rowsBefore ? rowsBefore.filter((r) => r.position <= 10).length : null,
+        previous: prevRows ? prevRows.filter((r) => r.position <= 10).length : null,
         baseline: baseline("page_one_keywords"),
         format: "number",
         group: "search",
       });
       topQueries = [...rowsNow].sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions).slice(0, 10).map(toQuery);
       newPageOne = rowsNow
-        .filter((r) => r.position <= 10 && r.impressions >= 10 && (before.get(r.query) ?? 99) > 10)
+        .filter((r) => !!prevRows && r.position <= 10 && r.impressions >= 10 && (before.get(r.query) ?? 99) > 10)
         .sort((a, b) => b.impressions - a.impressions)
         .slice(0, 6)
         .map(toQuery);
@@ -244,7 +248,7 @@ Fields:
 
 const numberLines = (data: ReportData) =>
   data.measures
-    .map((m) => `${m.label}: ${m.format === "currency" ? `£${m.value.toFixed(0)}` : m.format === "position" ? m.value.toFixed(1) : m.format === "multiplier" ? `${m.value.toFixed(1)}x` : Math.round(m.value)} (month before: ${m.previous === null ? "not available" : m.format === "position" ? m.previous.toFixed(1) : Math.round(m.previous)}${m.baseline !== null ? `; when we started: ${Math.round(m.baseline)} per 28 days` : ""})${m.lowerIsBetter ? " [lower is better]" : ""}`)
+    .map((m) => `${m.label}: ${m.format === "currency" ? `£${m.value.toFixed(0)}` : m.format === "position" ? m.value.toFixed(1) : m.format === "multiplier" ? `${m.value.toFixed(1)}x` : Math.round(m.value)} (month before: ${m.previous === null ? "not available" : m.format === "position" ? m.previous.toFixed(1) : Math.round(m.previous)}${m.baseline !== null ? `; before our work began: ${Math.round(m.baseline)} in the 28 days to ${data.baselineFrom}` : ""})${m.lowerIsBetter ? " [lower is better]" : ""}`)
     .join("\n");
 
 async function draftContent(clientName: string, data: ReportData, facts: ReportFacts) {
@@ -321,7 +325,7 @@ export async function generateMonthlyReport(clientId: string, month: string, by:
     cost_usd: drafted.cost,
     generated_by: by,
     generated_at: now,
-    updated_by: by,
+    updated_by: null,
     updated_at: now,
     published_by: null,
     published_at: null,

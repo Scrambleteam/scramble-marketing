@@ -130,7 +130,7 @@ export default function ReportDocument({
 
       <footer className="rd-foot">
         Figures from Google Search Console, Google Analytics{data.measures.some((m) => m.group === "ads") ? " and Google Ads" : ""}.
-        {data.baselineFrom ? ` “When we started” is your first month with us, from ${fmtDate(data.baselineFrom)}.` : ""}
+        {data.baselineFrom ? ` “When we started” is the 28 days up to ${fmtDate(data.baselineFrom)}, before our work began.` : ""}
         {" "}Any questions, just reply to us or get in touch with the Scramble team.
       </footer>
     </article>
