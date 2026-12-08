@@ -9,9 +9,9 @@ export const CONTACT = {
   email: "partnerships@scramblemarketing.co.uk",
 };
 
-export function PublicNav() {
+export function PublicNav({ tone = "light" }: { tone?: "light" | "dark" }) {
   return (
-    <nav className="sc-nav">
+    <nav className={`sc-nav${tone === "dark" ? " pub-dark" : ""}`}>
       <div className="sc-nav-inner">
         <Link href="/landing" className="sc-logo">
           <div className="sc-logo-mark">
@@ -88,6 +88,12 @@ export const PUBLIC_CHROME_STYLES = `
     transition: transform 0.2s, box-shadow 0.2s;
   }
   .pub-nav-links a.pub-nav-cta:hover { color: white; transform: translateY(-1px); box-shadow: 0 12px 26px rgba(74, 158, 255, 0.45); }
+
+  .sc-nav.pub-dark { background: rgba(6, 13, 24, 0.62); border-bottom-color: rgba(255,255,255,0.07); }
+  .sc-nav.pub-dark .sc-logo-text { background: none; -webkit-text-fill-color: white; color: white; }
+  .sc-nav.pub-dark .pub-nav-links a { color: #c3d1e6; }
+  .sc-nav.pub-dark .pub-nav-links a:hover { color: white; }
+  .sc-nav.pub-dark .pub-nav-links a.pub-nav-cta { color: white; }
 
   .pub-footer { padding: 56px 28px 36px; background: #16243a; color: #c9d6ea; }
   .pub-footer-inner { max-width: 1120px; margin: 0 auto; }
