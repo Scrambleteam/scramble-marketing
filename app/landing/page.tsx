@@ -1,642 +1,665 @@
-"use client";
-
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
+import { CONTACT, PublicFooter, PublicNav, PUBLIC_CHROME_STYLES } from "@/components/PublicSiteChrome";
 
 /* ═══════════════════════════════════════════════════════════════
-   SCRAMBLE — Landing Page
-   Pastel blue + white + gold. Modern, professional, 3D depth.
+   SCRAMBLE — Homepage
+   Web design first, then the marketing that follows. Call-led:
+   every path ends at "Book a free call" (/contact).
    ═══════════════════════════════════════════════════════════════ */
 
+const ONLY_VANS_URL = "https://www.onlyvanslimited.com";
+
 export default function LandingPage() {
-  const [scrollY, setScrollY] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   return (
-    <div style={{ background: "#f4f9ff", minHeight: "100vh", overflow: "hidden" }}>
-      <style>{scrambleStyles}</style>
+    <div className="sc-root home">
+      <style>{SCRAMBLE_THEME}</style>
+      <style>{PUBLIC_CHROME_STYLES}</style>
+      <style>{homeStyles}</style>
 
-      {/* ─── Floating Nav ─── */}
-      <nav className="scramble-nav">
-        <div className="scramble-nav-inner">
-          <div className="scramble-logo">
-            <div className="scramble-logo-mark">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                <path d="M13 2L4.5 12.5H11L9 22L18.5 10.5H12L13 2Z" fill="white" />
-              </svg>
-            </div>
-            <span className="scramble-logo-text">Scramble</span>
-          </div>
-          <div className="scramble-nav-links">
-            <a href="#features">Features</a>
-            <a href="#how">How it works</a>
-            <a href="#pricing">Pricing</a>
-            <Link href="/info">About</Link>
-            <Link href="/contact">Contact</Link>
-          </div>
-          <div className="scramble-nav-cta">
-            <Link href="/auth/signin" className="scramble-btn-ghost">Sign in</Link>
-          </div>
-        </div>
-      </nav>
+      <PublicNav />
 
       {/* ─── Hero ─── */}
-      <section className="scramble-hero">
-        {/* Floating 3D orbs */}
-        <div
-          className="orb orb-1"
-          style={{ transform: `translateY(${scrollY * 0.15}px)` }}
-        />
-        <div
-          className="orb orb-2"
-          style={{ transform: `translateY(${scrollY * -0.1}px)` }}
-        />
-        <div
-          className="orb orb-3"
-          style={{ transform: `translateY(${scrollY * 0.08}px)` }}
-        />
-
-        <div className="scramble-hero-content">
-          <div className="scramble-badge-pill">
-            <span className="scramble-badge-dot" />
-            Marketing intelligence, fully automated
+      <section className="hero">
+        <div className="hero-inner">
+          <div className="hero-copy">
+            <div className="eyebrow">Web design &amp; marketing for local businesses</div>
+            <h1 className="hero-title">
+              Beautiful websites that <span className="sc-gradient-gold">bring in local customers.</span>
+            </h1>
+            <p className="hero-sub">
+              We design and build your website, get it found on Google, and keep the
+              enquiries coming with SEO, ads and social. One small team, one plan, and a
+              clear report every month.
+            </p>
+            <div className="hero-actions">
+              <Link href="/contact" className="btn-primary">
+                Book a free call <Arrow />
+              </Link>
+              <a href="#work" className="btn-secondary">See our work</a>
+            </div>
+            <div className="hero-contact">
+              Or message us on <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            </div>
           </div>
 
-          <h1 className="scramble-hero-title">
-            Your marketing data,
-            <br />
-            <span className="scramble-gradient-gold">beautifully unified.</span>
-          </h1>
+          <div className="hero-visual" aria-label="The Only Vans website, designed and built by Scramble">
+            <BrowserFrame>
+              <Image
+                src="/work/only-vans-desktop.png"
+                alt="Only Vans homepage on a laptop"
+                width={2160}
+                height={1350}
+                sizes="(max-width: 960px) 92vw, 600px"
+                fetchPriority="high"
+                loading="eager"
+              />
+            </BrowserFrame>
+            <PhoneFrame className="hero-phone">
+              <Image
+                src="/work/only-vans-mobile.png"
+                alt="Only Vans homepage on a phone"
+                width={780}
+                height={1688}
+                sizes="170px"
+                loading="eager"
+              />
+            </PhoneFrame>
+            <div className="hero-caption">Only Vans, Wantage: designed and built by Scramble</div>
+          </div>
+        </div>
+      </section>
 
-          <p className="scramble-hero-sub">
-            Scramble connects your Search Console, Analytics, and Google Ads into one
-            elegant dashboard — with automated insights delivered every morning.
-            No spreadsheets. No manual reports. Just clarity.
+      {/* ─── Services ─── */}
+      <section id="services" className="section">
+        <div className="section-head">
+          <div className="eyebrow">What we do</div>
+          <h2 className="section-title">Everything your business needs to be found online</h2>
+          <p className="section-sub">
+            Take the full package, or pick the single service you need. Either way you work
+            with the same two people from the first call onwards.
           </p>
+        </div>
 
-          <div className="scramble-hero-actions">
-            <Link href="/contact" className="scramble-btn-primary-lg">
-              Start a conversation
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+        <div className="package">
+          <div className="package-copy">
+            <div className="package-tag">Most popular</div>
+            <h3>The Scramble package</h3>
+            <p>
+              A new website and everything that makes it work. We build the site, research
+              the searches your customers make, and keep improving your rankings month after
+              month.
+            </p>
+            <Link href="/contact" className="btn-primary package-btn">
+              Talk to us about the package <Arrow />
             </Link>
-            <a href="#how" className="scramble-btn-secondary-lg">
-              See how it works
-            </a>
           </div>
-
-          {/* Floating 3D dashboard preview */}
-          <div className="scramble-hero-preview">
-            <div className="preview-glass">
-              <div className="preview-header">
-                <div className="preview-dots">
-                  <span /><span /><span />
+          <ul className="package-list">
+            {PACKAGE.map((item) => (
+              <li key={item.title}>
+                <Check />
+                <div>
+                  <strong>{item.title}</strong>
+                  <span>{item.desc}</span>
                 </div>
-                <div className="preview-title">Bramble & Co · Dashboard</div>
+              </li>
+            ))}
+            <li className="package-addon">
+              <Plus />
+              <div>
+                <strong>Add Google &amp; Meta ads</strong>
+                <span>Paid campaigns run alongside your SEO for faster enquiries.</span>
               </div>
-              <div className="preview-body">
-                <div className="preview-stat-row">
-                  <div className="preview-stat">
-                    <div className="preview-stat-label">Impressions</div>
-                    <div className="preview-stat-value">248K</div>
-                    <div className="preview-stat-up">▲ 12.4%</div>
-                  </div>
-                  <div className="preview-stat">
-                    <div className="preview-stat-label">Clicks</div>
-                    <div className="preview-stat-value">8,420</div>
-                    <div className="preview-stat-up">▲ 8.1%</div>
-                  </div>
-                  <div className="preview-stat">
-                    <div className="preview-stat-label">Conversions</div>
-                    <div className="preview-stat-value">342</div>
-                    <div className="preview-stat-up gold">▲ 23.6%</div>
-                  </div>
-                </div>
-                <div className="preview-chart">
-                  <svg viewBox="0 0 400 120" preserveAspectRatio="none" className="preview-chart-svg">
-                    <defs>
-                      <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#7cb9ff" stopOpacity="0.4" />
-                        <stop offset="100%" stopColor="#7cb9ff" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M0,90 C50,70 80,40 120,50 C160,60 200,20 240,30 C280,40 320,15 360,25 L400,20 L400,120 L0,120 Z"
-                      fill="url(#chartFill)"
-                    />
-                    <path
-                      d="M0,90 C50,70 80,40 120,50 C160,60 200,20 240,30 C280,40 320,15 360,25 L400,20"
-                      fill="none"
-                      stroke="#4a9eff"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Trust bar ─── */}
-      <section className="scramble-trust">
-        <p>Connecting the tools you already use</p>
-        <div className="scramble-trust-logos">
-          <span>Search Console</span>
-          <span className="dot">·</span>
-          <span>Google Analytics</span>
-          <span className="dot">·</span>
-          <span>Google Ads</span>
-        </div>
-      </section>
-
-      {/* ─── Features ─── */}
-      <section id="features" className="scramble-features">
-        <div className="scramble-section-head">
-          <div className="scramble-eyebrow">Features</div>
-          <h2 className="scramble-section-title">
-            Everything you need to prove marketing works
-          </h2>
-          <p className="scramble-section-sub">
-            Live data, automated insights, and beautiful reports — all in one place.
-          </p>
+            </li>
+          </ul>
         </div>
 
-        <div className="scramble-feature-grid">
-          {FEATURES.map((f, i) => (
-            <div className="scramble-feature-card" key={i} style={{ animationDelay: `${i * 0.08}s` }}>
-              <div className="scramble-feature-icon" style={{ background: f.gradient }}>
-                {f.icon}
-              </div>
-              <h3>{f.title}</h3>
-              <p>{f.desc}</p>
-            </div>
+        <div className="services-label">Or choose a single service</div>
+        <div className="service-grid">
+          {SERVICES.map((s) => (
+            <article className="service-card" key={s.title}>
+              <div className="service-icon" aria-hidden>{s.icon}</div>
+              <h3>{s.title}</h3>
+              <p>{s.desc}</p>
+            </article>
           ))}
         </div>
       </section>
 
-      {/* ─── How it works ─── */}
-      <section id="how" className="scramble-how">
-        <div className="scramble-section-head">
-          <div className="scramble-eyebrow">How it works</div>
-          <h2 className="scramble-section-title">Live in minutes, not weeks</h2>
+      {/* ─── Our work ─── */}
+      <section id="work" className="section work">
+        <div className="work-inner">
+          <div className="work-visual">
+            <BrowserFrame>
+              <Image
+                src="/work/only-vans-desktop.png"
+                alt="The Only Vans website on desktop"
+                width={2160}
+                height={1350}
+                sizes="(max-width: 960px) 92vw, 640px"
+              />
+            </BrowserFrame>
+            <PhoneFrame className="work-phone">
+              <Image
+                src="/work/only-vans-mobile.png"
+                alt="The Only Vans website on a phone"
+                width={780}
+                height={1688}
+                sizes="160px"
+              />
+            </PhoneFrame>
+          </div>
+          <div className="work-copy">
+            <div className="eyebrow">Our work</div>
+            <h2 className="section-title">Only Vans</h2>
+            <p className="work-meta">Van sales, servicing and repairs · Wantage, Oxfordshire</p>
+            <p className="work-text">
+              Only Vans needed a website that looked as good as the vans on their forecourt
+              and worked just as well on a phone. We designed and built it from scratch,
+              then kept going with the marketing around it.
+            </p>
+            <ul className="work-list">
+              {WORK.map((w) => (
+                <li key={w}><Check />{w}</li>
+              ))}
+            </ul>
+            <a href={ONLY_VANS_URL} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              Visit the live site <Arrow />
+            </a>
+          </div>
         </div>
+      </section>
 
-        <div className="scramble-steps">
+      {/* ─── How it works ─── */}
+      <section id="how" className="section">
+        <div className="section-head">
+          <div className="eyebrow">How it works</div>
+          <h2 className="section-title">From first call to monthly results</h2>
+        </div>
+        <ol className="steps">
           {STEPS.map((s, i) => (
-            <div className="scramble-step" key={i}>
-              <div className="scramble-step-num">{i + 1}</div>
-              <div className="scramble-step-content">
-                <h3>{s.title}</h3>
-                <p>{s.desc}</p>
+            <li className="step" key={s.title}>
+              <div className="step-num">{i + 1}</div>
+              <h3>{s.title}</h3>
+              <p>{s.desc}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* ─── Client portal ─── */}
+      <section className="section portal">
+        <div className="portal-inner">
+          <div className="portal-copy">
+            <div className="eyebrow">Your client portal</div>
+            <h2 className="section-title">Always know what we&apos;re doing for you</h2>
+            <p className="section-sub left">
+              Every client gets their own login. No chasing us for updates, no guessing
+              where the money goes.
+            </p>
+            <ul className="portal-list">
+              {PORTAL.map((p) => (
+                <li key={p.title}>
+                  <strong>{p.title}</strong>
+                  <span>{p.desc}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="portal-mock" aria-hidden>
+            <div className="mock-top">
+              <span /><span /><span />
+              <div className="mock-url">Your Scramble portal</div>
+            </div>
+            <div className="mock-body">
+              <div className="mock-welcome">Welcome back</div>
+              <div className="mock-tabs">
+                <span className="on">Overview</span><span>Reports</span><span>Live data</span><span>Work in progress</span>
               </div>
-              {i < STEPS.length - 1 && <div className="scramble-step-line" />}
+              {["Wins this month", "What's next", "What we've worked on"].map((h, i) => (
+                <div className="mock-block" key={h}>
+                  <div className="mock-h">{h}</div>
+                  <div className="mock-line" style={{ width: `${88 - i * 12}%` }} />
+                  <div className="mock-line" style={{ width: `${64 + i * 8}%` }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── Who we are ─── */}
+      <section id="team" className="section">
+        <div className="section-head">
+          <div className="eyebrow">Who we are</div>
+          <h2 className="section-title">Two people, not a call centre</h2>
+          <p className="section-sub">
+            Scramble is Herbie and Gabriel. You speak to us on the first call, and we&apos;re
+            the people doing the work after it.
+          </p>
+        </div>
+        <div className="team">
+          {TEAM.map((t) => (
+            <div className="person" key={t.name}>
+              {/* TODO: swap for real photos (public/team/herbie.jpg, public/team/gabriel.jpg) */}
+              <div className="person-photo" role="img" aria-label={`Photo of ${t.name} coming soon`}>
+                <span>{t.name[0]}</span>
+              </div>
+              <h3>{t.name}</h3>
+              <div className="person-role">{t.role}</div>
+              <p>{t.bio}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ─── CTA band ─── */}
-      <section className="scramble-cta-band">
-        <div className="scramble-cta-glass">
-          <h2>Ready to see your marketing clearly?</h2>
-          <p>Start your free trial today. No card required to explore.</p>
-          <Link href="/pricing" className="scramble-btn-primary-lg white">
-            View pricing
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </Link>
+      <section className="cta-band">
+        <div className="cta-card">
+          <h2>Let&apos;s talk about your business</h2>
+          <p>
+            A free, no-pressure call. Tell us where you are and where you want to be, and
+            we&apos;ll tell you honestly what we&apos;d do.
+          </p>
+          <div className="cta-actions">
+            <Link href="/contact" className="btn-white">Book a free call <Arrow /></Link>
+            <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-ghost-white">
+              WhatsApp {CONTACT.whatsapp}
+            </a>
+          </div>
+          <a href={`mailto:${CONTACT.email}`} className="cta-email">{CONTACT.email}</a>
         </div>
       </section>
 
-      {/* ─── Footer ─── */}
-      <footer className="scramble-footer">
-        <div className="scramble-footer-inner">
-          <div className="scramble-footer-brand">
-            <div className="scramble-logo-mark small">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path d="M13 2L4.5 12.5H11L9 22L18.5 10.5H12L13 2Z" fill="white" />
-              </svg>
-            </div>
-            <span>Scramble</span>
-          </div>
-          <div className="scramble-footer-links">
-            <Link href="/privacy-policy">Privacy Policy</Link>
-            <span className="dot">·</span>
-            <Link href="/cookie-policy">Cookie Policy</Link>
-            <span className="dot">·</span>
-            <Link href="/terms">Terms of Service</Link>
-            <span className="dot">·</span>
-            <Link href="/data-deletion">Data Deletion</Link>
-          </div>
-          <p>© 2026 Scramble Marketing Hub. All rights reserved.</p>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }
 
-/* ─── Data ─── */
+/* ─── Pieces ─── */
 
-const FEATURES = [
+function Arrow() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Check() {
+  return (
+    <span className="tick" aria-hidden>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+        <path d="M5 13l4 4L19 7" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+function Plus() {
+  return (
+    <span className="tick gold" aria-hidden>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+        <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+function BrowserFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="browser">
+      <div className="browser-bar"><span /><span /><span /></div>
+      <div className="browser-screen">{children}</div>
+    </div>
+  );
+}
+
+function PhoneFrame({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`phone ${className ?? ""}`}>
+      <div className="phone-screen">{children}</div>
+    </div>
+  );
+}
+
+const icon = (d: string) => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+    <path d={d} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/* ─── Content ─── */
+
+const PACKAGE = [
+  { title: "Website design & build", desc: "A fast, mobile-first site designed around your business." },
+  { title: "Keyword research", desc: "We find the searches your customers actually type." },
+  { title: "Ongoing SEO", desc: "Monthly work to climb Google and stay there." },
+  { title: "Monthly report & client portal", desc: "Plain-English results and a log of everything we've done." },
+];
+
+const SERVICES = [
   {
-    title: "Search Console Intelligence",
-    desc: "Track keyword rankings, impressions, and clicks with trend analysis that surfaces what's moving.",
-    gradient: "linear-gradient(135deg, #7cb9ff 0%, #4a9eff 100%)",
-    icon: <span style={{ fontSize: 24 }}>🔍</span>,
+    title: "Website design & build",
+    desc: "Custom-designed websites that look premium, load fast and turn visitors into enquiries.",
+    icon: icon("M3 5h18v12H3zM8 21h8M12 17v4"),
   },
   {
-    title: "Analytics That Speak",
-    desc: "Traffic, sessions, and conversions translated into plain-English insights you can act on.",
-    gradient: "linear-gradient(135deg, #a5c8ff 0%, #6ba8ff 100%)",
-    icon: <span style={{ fontSize: 24 }}>📈</span>,
+    title: "SEO",
+    desc: "Technical fixes, on-page content and links that move you up Google for the searches that matter.",
+    icon: icon("M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"),
   },
   {
-    title: "Ads Performance",
-    desc: "See campaign spend, conversions, and ROAS across every ad — know what's working instantly.",
-    gradient: "linear-gradient(135deg, #ffd88a 0%, #f4b942 100%)",
-    icon: <span style={{ fontSize: 24 }}>💰</span>,
+    title: "Google & Meta ads",
+    desc: "Search, Facebook and Instagram campaigns set up, managed and tuned for enquiries, not clicks.",
+    icon: icon("M4 19V9M10 19V5M16 19v-7M22 19H2"),
   },
   {
-    title: "Automated Reports",
-    desc: "Fresh reports delivered every morning. Weekly summaries. Monthly deep-dives. All automatic.",
-    gradient: "linear-gradient(135deg, #7cb9ff 0%, #4a9eff 100%)",
-    icon: <span style={{ fontSize: 24 }}>⚡</span>,
+    title: "Content days & social media",
+    desc: "We come to you, film and photograph your business, and turn it into posts for TikTok, YouTube, Instagram and Facebook.",
+    icon: icon("M4 7h3l2-3h6l2 3h3v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"),
   },
   {
-    title: "You Stay in Control",
-    desc: "Add our team to your Google accounts and we handle the rest. Remove our access whenever you like.",
-    gradient: "linear-gradient(135deg, #a5c8ff 0%, #6ba8ff 100%)",
-    icon: <span style={{ fontSize: 24 }}>🔐</span>,
-  },
-  {
-    title: "Built for Growth",
-    desc: "From startups to agencies — scale from one property to hundreds without breaking a sweat.",
-    gradient: "linear-gradient(135deg, #ffd88a 0%, #f4b942 100%)",
-    icon: <span style={{ fontSize: 24 }}>🚀</span>,
+    title: "Listings & local SEO",
+    desc: "Your Google Business Profile and directory listings set up and kept consistent, so you show up on the map.",
+    icon: icon("M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"),
   },
 ];
 
+const WORK = [
+  "Website designed and built from scratch",
+  "Built for phones first, where most customers find them",
+  "Google Business Profile and directory listings set up",
+  "Content days filmed on site",
+  "TikTok and YouTube channels launched",
+];
+
 const STEPS = [
+  { title: "A free call", desc: "We learn about your business, your customers and what you want more of." },
+  { title: "Your plan", desc: "We come back with a clear plan and price. No lock-in surprises." },
+  { title: "Build & optimise", desc: "We design, build and launch, then keep improving every month." },
+  { title: "Monthly report", desc: "A plain-English report on what we did and what changed, in your portal." },
+];
+
+const PORTAL = [
+  { title: "Monthly reports", desc: "Wins, what's next and what we worked on, with charts you can download as a PDF." },
+  { title: "Live data", desc: "Your Google search and website numbers, straight from the source." },
+  { title: "Work in progress", desc: "A simple running list of every job we complete for you." },
+];
+
+const TEAM = [
   {
-    title: "Sign up & choose a plan",
-    desc: "Pick the tier that fits your needs. Setup takes under two minutes.",
+    name: "Herbie",
+    role: "Systems expert",
+    bio: "Builds your website and the systems behind it. Herbie is driven by making every month work harder than the last, so more of our time turns into results for you.",
   },
   {
-    title: "Give us access",
-    desc: "Add our team to your Search Console, Analytics and Ads. It takes a couple of minutes.",
-  },
-  {
-    title: "Watch your dashboard come alive",
-    desc: "Live data flows in automatically. Insights and reports generate on schedule.",
+    name: "Gabriel",
+    role: "Digital marketing expert",
+    bio: "The strategy behind every campaign. Gabriel brings years of digital marketing experience to deciding where your budget goes and how your business gets found.",
   },
 ];
 
 /* ─── Styles ─── */
 
-const scrambleStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-
-  .scramble-nav, .scramble-hero, .scramble-features, .scramble-how,
-  .scramble-cta-band, .scramble-footer, .scramble-trust {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-
-  /* ─── Nav ─── */
-  .scramble-nav {
-    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-    padding: 18px 0;
-    background: rgba(244, 249, 255, 0.72);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border-bottom: 1px solid rgba(122, 178, 255, 0.12);
-  }
-  .scramble-nav-inner {
-    max-width: 1180px; margin: 0 auto; padding: 0 28px;
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .scramble-logo { display: flex; align-items: center; gap: 10px; }
-  .scramble-logo-mark {
-    width: 38px; height: 38px; border-radius: 11px;
-    display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
-    box-shadow: 0 6px 16px rgba(74, 158, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.4);
-  }
-  .scramble-logo-mark.small { width: 30px; height: 30px; border-radius: 9px; }
-  .scramble-logo-text {
-    font-size: 20px; font-weight: 800; letter-spacing: -0.5px;
-    background: linear-gradient(135deg, #2d7fe0 0%, #1a5fb0 100%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-  }
-  .scramble-nav-links { display: flex; gap: 34px; }
-  .scramble-nav-links a {
-    color: #4a5a72; font-size: 15px; font-weight: 500; text-decoration: none;
-    transition: color 0.2s;
-  }
-  .scramble-nav-links a:hover { color: #2d7fe0; }
-  .scramble-nav-cta { display: flex; align-items: center; gap: 14px; }
-
-  .scramble-btn-ghost {
-    color: #4a5a72; font-size: 15px; font-weight: 600; text-decoration: none;
-    padding: 9px 16px; border-radius: 10px; transition: all 0.2s;
-  }
-  .scramble-btn-ghost:hover { color: #2d7fe0; background: rgba(122, 178, 255, 0.1); }
-
-  .scramble-btn-primary {
-    color: white; font-size: 15px; font-weight: 700; text-decoration: none;
-    padding: 10px 20px; border-radius: 11px;
-    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
-    box-shadow: 0 8px 20px rgba(74, 158, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.3);
-    transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
-  }
-  .scramble-btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px rgba(74, 158, 255, 0.45), inset 0 1px 0 rgba(255,255,255,0.3);
-  }
-
-  /* ─── Hero ─── */
-  .scramble-hero {
-    position: relative;
-    padding: 180px 28px 100px;
-    background:
-      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(122, 178, 255, 0.25) 0%, transparent 60%),
-      linear-gradient(180deg, #f4f9ff 0%, #eaf3ff 100%);
-    overflow: hidden;
-  }
-  .scramble-hero-content {
-    max-width: 900px; margin: 0 auto; text-align: center;
-    position: relative; z-index: 2;
-  }
-  .scramble-badge-pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 18px; border-radius: 999px;
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(122, 178, 255, 0.3);
-    color: #2d7fe0; font-size: 14px; font-weight: 600;
-    box-shadow: 0 4px 14px rgba(74, 158, 255, 0.12);
-    margin-bottom: 28px;
-  }
-  .scramble-badge-dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: #f4b942; box-shadow: 0 0 10px #f4b942;
-    animation: scramblePulse 2s ease-in-out infinite;
-  }
-  @keyframes scramblePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
-
-  .scramble-hero-title {
-    font-size: 64px; font-weight: 800; line-height: 1.05; letter-spacing: -2px;
-    color: #16243a; margin-bottom: 24px;
-  }
-  .scramble-gradient-gold {
-    background: linear-gradient(135deg, #f4b942 0%, #e89b1f 50%, #4a9eff 120%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-  }
-  .scramble-hero-sub {
-    font-size: 20px; line-height: 1.6; color: #5a6b82;
-    max-width: 620px; margin: 0 auto 40px;
-  }
-  .scramble-hero-actions {
-    display: flex; gap: 16px; justify-content: center; align-items: center;
-    margin-bottom: 72px; flex-wrap: wrap;
-  }
-  .scramble-btn-primary-lg {
-    display: inline-flex; align-items: center; gap: 10px;
-    color: white; font-size: 17px; font-weight: 700; text-decoration: none;
-    padding: 16px 30px; border-radius: 14px;
-    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
-    box-shadow: 0 12px 30px rgba(74, 158, 255, 0.4), inset 0 1px 0 rgba(255,255,255,0.3);
-    transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
-  }
-  .scramble-btn-primary-lg:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 18px 40px rgba(74, 158, 255, 0.5), inset 0 1px 0 rgba(255,255,255,0.3);
-  }
-  .scramble-btn-primary-lg.white {
-    background: white; color: #2d7fe0;
-    box-shadow: 0 12px 30px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.6);
-  }
-  .scramble-btn-secondary-lg {
-    display: inline-flex; align-items: center; gap: 10px;
-    color: #2d7fe0; font-size: 17px; font-weight: 700; text-decoration: none;
-    padding: 16px 30px; border-radius: 14px;
-    background: rgba(255,255,255,0.8);
-    border: 1px solid rgba(122, 178, 255, 0.35);
-    box-shadow: 0 6px 18px rgba(74, 158, 255, 0.1);
-    transition: all 0.3s;
-  }
-  .scramble-btn-secondary-lg:hover {
-    background: white; transform: translateY(-2px);
-    box-shadow: 0 10px 26px rgba(74, 158, 255, 0.18);
-  }
-
-  /* ─── Floating orbs (3D depth) ─── */
-  .orb { position: absolute; border-radius: 50%; filter: blur(1px); z-index: 1; }
-  .orb-1 {
-    width: 180px; height: 180px; top: 140px; left: 8%;
-    background: radial-gradient(circle at 30% 30%, #a5c8ff, #4a9eff);
-    box-shadow: 0 30px 80px rgba(74, 158, 255, 0.4), inset -10px -10px 30px rgba(45, 127, 224, 0.5), inset 8px 8px 20px rgba(255,255,255,0.6);
-    opacity: 0.85; animation: scrambleFloat 8s ease-in-out infinite;
-  }
-  .orb-2 {
-    width: 120px; height: 120px; top: 260px; right: 10%;
-    background: radial-gradient(circle at 30% 30%, #ffe4a8, #f4b942);
-    box-shadow: 0 24px 60px rgba(244, 185, 66, 0.4), inset -8px -8px 24px rgba(232, 155, 31, 0.5), inset 6px 6px 16px rgba(255,255,255,0.7);
-    opacity: 0.8; animation: scrambleFloat 10s ease-in-out infinite reverse;
-  }
-  .orb-3 {
-    width: 90px; height: 90px; bottom: 120px; left: 18%;
-    background: radial-gradient(circle at 30% 30%, #cfe4ff, #7cb9ff);
-    box-shadow: 0 18px 46px rgba(124, 185, 255, 0.4), inset -6px -6px 18px rgba(74, 158, 255, 0.4), inset 5px 5px 14px rgba(255,255,255,0.7);
-    opacity: 0.7; animation: scrambleFloat 7s ease-in-out infinite;
-  }
-  @keyframes scrambleFloat {
-    0%, 100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-24px) rotate(6deg); }
-  }
-
-  /* ─── Hero preview (3D dashboard) ─── */
-  .scramble-hero-preview {
-    perspective: 1600px;
-    margin-top: 20px;
-  }
-  .preview-glass {
-    max-width: 720px; margin: 0 auto;
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.9);
-    border-radius: 20px;
-    box-shadow:
-      0 40px 90px rgba(45, 127, 224, 0.22),
-      0 12px 30px rgba(45, 127, 224, 0.12),
-      inset 0 1px 0 rgba(255,255,255,0.9);
-    overflow: hidden;
-    transform: rotateX(8deg) rotateY(-2deg);
-    transition: transform 0.5s cubic-bezier(0.4,0,0.2,1);
-  }
-  .preview-glass:hover { transform: rotateX(2deg) rotateY(0deg) translateY(-6px); }
-  .preview-header {
-    display: flex; align-items: center; gap: 14px;
-    padding: 14px 20px;
-    background: linear-gradient(135deg, rgba(122,178,255,0.15), rgba(122,178,255,0.05));
-    border-bottom: 1px solid rgba(122, 178, 255, 0.15);
-  }
-  .preview-dots { display: flex; gap: 7px; }
-  .preview-dots span { width: 11px; height: 11px; border-radius: 50%; }
-  .preview-dots span:nth-child(1) { background: #ff8a80; }
-  .preview-dots span:nth-child(2) { background: #ffd88a; }
-  .preview-dots span:nth-child(3) { background: #7cb9ff; }
-  .preview-title { font-size: 13px; font-weight: 600; color: #4a5a72; }
-  .preview-body { padding: 24px; }
-  .preview-stat-row { display: flex; gap: 16px; margin-bottom: 24px; }
-  .preview-stat {
-    flex: 1; padding: 16px; border-radius: 14px;
-    background: rgba(255,255,255,0.9);
-    border: 1px solid rgba(122, 178, 255, 0.14);
-    box-shadow: 0 4px 14px rgba(45, 127, 224, 0.08), inset 0 1px 0 rgba(255,255,255,0.8);
-    text-align: left;
-  }
-  .preview-stat-label { font-size: 12px; color: #8a97ab; font-weight: 500; margin-bottom: 6px; }
-  .preview-stat-value { font-size: 26px; font-weight: 800; color: #16243a; letter-spacing: -1px; }
-  .preview-stat-up { font-size: 12px; font-weight: 700; color: #34c77b; margin-top: 4px; }
-  .preview-stat-up.gold { color: #e89b1f; }
-  .preview-chart {
-    border-radius: 14px; overflow: hidden;
-    background: rgba(255,255,255,0.5);
-    border: 1px solid rgba(122, 178, 255, 0.1);
-    padding: 8px;
-  }
-  .preview-chart-svg { width: 100%; height: 120px; display: block; }
-
-  /* ─── Trust ─── */
-  .scramble-trust {
-    text-align: center; padding: 48px 28px;
-    background: #f4f9ff;
-  }
-  .scramble-trust p { font-size: 14px; color: #8a97ab; font-weight: 500; margin-bottom: 18px; }
-  .scramble-trust-logos {
-    display: flex; gap: 18px; justify-content: center; align-items: center;
-    flex-wrap: wrap; font-size: 17px; font-weight: 700; color: #b0bccd;
-  }
-  .scramble-trust-logos .dot { color: #d0dae8; }
-
-  /* ─── Features ─── */
-  .scramble-features { padding: 90px 28px; background: linear-gradient(180deg, #f4f9ff, #ffffff); }
-  .scramble-section-head { text-align: center; max-width: 640px; margin: 0 auto 60px; }
-  .scramble-eyebrow {
+const homeStyles = `
+  .home { overflow-x: hidden; }
+  :where(.home) :where(h1, h2, h3, p, ul, ol) { margin: 0; }
+  .eyebrow {
     display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
-    text-transform: uppercase; color: #4a9eff; margin-bottom: 14px;
+    text-transform: uppercase; color: #2d7fe0; margin-bottom: 14px;
   }
-  .scramble-section-title {
-    font-size: 42px; font-weight: 800; line-height: 1.15; letter-spacing: -1px;
-    color: #16243a; margin-bottom: 16px;
-  }
-  .scramble-section-sub { font-size: 18px; color: #5a6b82; line-height: 1.6; }
 
-  .scramble-feature-grid {
+  /* Buttons */
+  .btn-primary, .btn-secondary, .btn-white, .btn-ghost-white {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 16px; font-weight: 700; text-decoration: none;
+    padding: 15px 26px; border-radius: 13px; transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+  }
+  .btn-primary {
+    color: white; background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
+    box-shadow: 0 12px 28px rgba(74, 158, 255, 0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(74, 158, 255, 0.5); }
+  .btn-secondary {
+    color: #2d7fe0; background: white; border: 1px solid rgba(122, 178, 255, 0.35);
+    box-shadow: 0 6px 18px rgba(74, 158, 255, 0.1);
+  }
+  .btn-secondary:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(74, 158, 255, 0.2); }
+  .btn-white { color: #1f6cc8; background: white; box-shadow: 0 12px 30px rgba(0,0,0,0.15); }
+  .btn-white:hover { transform: translateY(-2px); }
+  .btn-ghost-white { color: white; border: 1px solid rgba(255,255,255,0.5); }
+  .btn-ghost-white:hover { background: rgba(255,255,255,0.12); }
+
+  /* Hero */
+  .hero { padding: 140px 28px 90px; }
+  .hero-inner {
+    max-width: 1180px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center;
+  }
+  .hero-title { font-size: 58px; font-weight: 800; line-height: 1.06; letter-spacing: -2px; color: #16243a; margin-bottom: 22px; }
+  .hero-sub { font-size: 19px; line-height: 1.65; color: #4f6079; max-width: 540px; margin-bottom: 32px; }
+  .hero-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .hero-contact { font-size: 15px; color: #5a6b82; }
+  .hero-contact a { color: #2d7fe0; font-weight: 700; text-decoration: none; }
+  .hero-contact a:hover { text-decoration: underline; }
+
+  .hero-visual { position: relative; padding: 0 0 56px 0; }
+  .hero-phone { position: absolute; width: 170px; right: -14px; bottom: 0; }
+  .hero-caption {
+    position: absolute; left: 0; bottom: 6px; font-size: 13px; font-weight: 600; color: #5a6b82;
+    background: rgba(255,255,255,0.85); border: 1px solid rgba(122,178,255,0.25);
+    padding: 7px 12px; border-radius: 999px;
+  }
+
+  /* Device frames */
+  .browser {
+    border-radius: 14px; overflow: hidden; background: white;
+    border: 1px solid rgba(122, 178, 255, 0.25);
+    box-shadow: 0 40px 90px rgba(45, 127, 224, 0.22), 0 12px 30px rgba(45, 127, 224, 0.12);
+  }
+  .browser-bar { display: flex; gap: 7px; padding: 11px 14px; background: #eef4fc; border-bottom: 1px solid rgba(122,178,255,0.2); }
+  .browser-bar span { width: 10px; height: 10px; border-radius: 50%; background: #c8d6ea; }
+  .browser-screen img { display: block; width: 100%; height: auto; }
+  .phone {
+    padding: 8px; border-radius: 30px; background: #16243a;
+    box-shadow: 0 30px 60px rgba(22, 36, 58, 0.35), inset 0 0 0 2px #2c3d57;
+  }
+  .phone-screen { border-radius: 23px; overflow: hidden; background: white; }
+  .phone-screen img { display: block; width: 100%; height: auto; }
+
+  /* Sections */
+  .section { padding: 90px 28px; scroll-margin-top: 40px; }
+  .section-head { text-align: center; max-width: 680px; margin: 0 auto 52px; }
+  .section-title { font-size: 42px; font-weight: 800; line-height: 1.14; letter-spacing: -1.2px; color: #16243a; margin-bottom: 16px; }
+  .section-sub { font-size: 18px; color: #4f6079; line-height: 1.65; }
+  .section-sub.left { margin-bottom: 28px; }
+
+  /* Package */
+  .package {
     max-width: 1120px; margin: 0 auto;
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px;
-  }
-  .scramble-feature-card {
-    background: rgba(255,255,255,0.9);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(122, 178, 255, 0.14);
-    border-radius: 20px; padding: 32px 28px;
-    box-shadow: 0 10px 30px rgba(45, 127, 224, 0.06), inset 0 1px 0 rgba(255,255,255,0.9);
-    transition: all 0.4s cubic-bezier(0.4,0,0.2,1);
-    animation: scrambleRise 0.6s ease both;
-  }
-  .scramble-feature-card:hover {
-    transform: translateY(-6px);
-    box-shadow: 0 20px 50px rgba(45, 127, 224, 0.14), inset 0 1px 0 rgba(255,255,255,0.9);
-  }
-  @keyframes scrambleRise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-  .scramble-feature-icon {
-    width: 56px; height: 56px; border-radius: 16px;
-    display: flex; align-items: center; justify-content: center;
-    margin-bottom: 20px;
-    box-shadow: 0 8px 20px rgba(74, 158, 255, 0.25), inset 0 1px 0 rgba(255,255,255,0.4);
-  }
-  .scramble-feature-card h3 { font-size: 20px; font-weight: 700; color: #16243a; margin-bottom: 10px; }
-  .scramble-feature-card p { font-size: 15px; line-height: 1.6; color: #5a6b82; }
-
-  /* ─── How ─── */
-  .scramble-how { padding: 90px 28px; background: white; }
-  .scramble-steps { max-width: 780px; margin: 0 auto; }
-  .scramble-step {
-    display: flex; gap: 24px; position: relative; padding-bottom: 44px;
-  }
-  .scramble-step:last-child { padding-bottom: 0; }
-  .scramble-step-num {
-    flex-shrink: 0; width: 52px; height: 52px; border-radius: 16px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 22px; font-weight: 800; color: white;
-    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
-    box-shadow: 0 8px 22px rgba(74, 158, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.3);
-    z-index: 2;
-  }
-  .scramble-step-line {
-    position: absolute; left: 26px; top: 52px; bottom: 0; width: 2px;
-    background: linear-gradient(180deg, rgba(74,158,255,0.4), rgba(74,158,255,0.08));
-  }
-  .scramble-step-content { padding-top: 6px; }
-  .scramble-step-content h3 { font-size: 21px; font-weight: 700; color: #16243a; margin-bottom: 8px; }
-  .scramble-step-content p { font-size: 16px; line-height: 1.6; color: #5a6b82; }
-
-  /* ─── CTA band ─── */
-  .scramble-cta-band { padding: 90px 28px; background: linear-gradient(180deg, white, #eaf3ff); }
-  .scramble-cta-glass {
-    max-width: 820px; margin: 0 auto; text-align: center;
-    padding: 64px 48px; border-radius: 28px;
-    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
-    box-shadow: 0 30px 70px rgba(45, 127, 224, 0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: center;
+    padding: 48px; border-radius: 28px; color: white;
+    background: linear-gradient(135deg, #2d7fe0 0%, #1a4f96 100%);
+    box-shadow: 0 30px 70px rgba(45, 127, 224, 0.3), inset 0 1px 0 rgba(255,255,255,0.2);
     position: relative; overflow: hidden;
   }
-  .scramble-cta-glass::before {
-    content: ''; position: absolute; top: -50%; right: -20%;
-    width: 400px; height: 400px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(244,185,66,0.4), transparent 70%);
+  .package::before {
+    content: ''; position: absolute; top: -40%; right: -15%; width: 460px; height: 460px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(244,185,66,0.3), transparent 70%); pointer-events: none;
   }
-  .scramble-cta-glass h2 {
-    font-size: 40px; font-weight: 800; color: white; letter-spacing: -1px;
-    margin-bottom: 14px; position: relative;
+  .package-copy, .package-list { position: relative; }
+  .package-tag {
+    display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+    background: #f4b942; color: #3d2a00; padding: 6px 12px; border-radius: 999px; margin-bottom: 16px;
   }
-  .scramble-cta-glass p { font-size: 18px; color: rgba(255,255,255,0.9); margin-bottom: 32px; position: relative; }
+  .package h3 { font-size: 34px; font-weight: 800; letter-spacing: -0.8px; margin-bottom: 14px; }
+  .package-copy p { font-size: 17px; line-height: 1.65; color: rgba(255,255,255,0.88); margin-bottom: 26px; }
+  .package-btn { background: white; color: #1f6cc8; box-shadow: 0 12px 30px rgba(0,0,0,0.18); }
+  .package-btn:hover { box-shadow: 0 16px 36px rgba(0,0,0,0.24); }
+  .package-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .package-list li {
+    display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 16px;
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16);
+  }
+  .package-list strong { display: block; font-size: 16px; margin-bottom: 3px; }
+  .package-list span { font-size: 14px; line-height: 1.5; color: rgba(255,255,255,0.8); }
+  .package-list .package-addon { border-style: dashed; border-color: rgba(244,185,66,0.6); }
+  .tick {
+    flex-shrink: 0; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #7cb9ff, #4a9eff); color: white;
+  }
+  .package .tick { background: white; color: #2d7fe0; }
+  .tick.gold, .package .tick.gold { background: #f4b942; color: #3d2a00; }
 
-  /* ─── Footer ─── */
-  .scramble-footer { padding: 40px 28px; background: #eaf3ff; border-top: 1px solid rgba(122,178,255,0.15); }
-  .scramble-footer-inner {
+  .services-label {
+    max-width: 1120px; margin: 56px auto 20px; font-size: 14px; font-weight: 700;
+    letter-spacing: 1.2px; text-transform: uppercase; color: #5a6b82; text-align: center;
+  }
+  .service-grid {
     max-width: 1120px; margin: 0 auto;
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px;
   }
-  .scramble-footer-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: #2d7fe0; }
-  .scramble-footer p { font-size: 14px; color: #8a97ab; }
-  .scramble-footer-links { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .scramble-footer-links a {
-    color: #5a6b82; font-size: 14px; font-weight: 600; text-decoration: none;
-    transition: color 0.2s;
+  .service-card {
+    grid-column: span 2;
+    background: white; border: 1px solid rgba(122, 178, 255, 0.18); border-radius: 20px; padding: 28px 26px;
+    box-shadow: 0 10px 30px rgba(45, 127, 224, 0.06);
+    transition: transform 0.3s, box-shadow 0.3s;
   }
-  .scramble-footer-links a:hover { color: #2d7fe0; }
-  .scramble-footer-links .dot { color: #d0dae8; }
+  .service-card:nth-child(4) { grid-column: 2 / span 2; }
+  .service-card:hover { transform: translateY(-4px); box-shadow: 0 18px 44px rgba(45, 127, 224, 0.13); }
+  .service-icon {
+    width: 48px; height: 48px; border-radius: 14px; margin-bottom: 18px;
+    display: flex; align-items: center; justify-content: center;
+    background: #eaf3ff; color: #2d7fe0;
+  }
+  .service-card h3 { font-size: 19px; font-weight: 700; color: #16243a; margin-bottom: 8px; }
+  .service-card p { font-size: 15px; line-height: 1.6; color: #4f6079; }
 
-  /* ─── Responsive ─── */
-  @media (max-width: 860px) {
-    .scramble-nav-links { display: none; }
-    .scramble-hero-title { font-size: 42px; letter-spacing: -1px; }
-    .scramble-hero-sub { font-size: 17px; }
-    .scramble-feature-grid { grid-template-columns: 1fr; }
-    .scramble-section-title { font-size: 32px; }
-    .preview-stat-row { flex-direction: column; }
-    .scramble-cta-glass { padding: 44px 28px; }
-    .scramble-cta-glass h2 { font-size: 30px; }
-    .preview-glass { transform: none; }
+  /* Work */
+  .work { background: white; }
+  .work-inner {
+    max-width: 1140px; margin: 0 auto;
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: center;
+  }
+  .work-visual { position: relative; padding-bottom: 40px; }
+  .work-phone { position: absolute; width: 160px; left: -18px; bottom: 0; }
+  .work-meta { font-size: 15px; font-weight: 600; color: #2d7fe0; margin-bottom: 18px; }
+  .work-text { font-size: 17px; line-height: 1.7; color: #4f6079; margin-bottom: 22px; }
+  .work-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 12px; margin-bottom: 30px; }
+  .work-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; color: #2c3d57; line-height: 1.5; }
+
+  /* Steps */
+  .steps {
+    list-style: none; padding: 0; max-width: 1120px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; counter-reset: none;
+  }
+  .step {
+    background: white; border: 1px solid rgba(122, 178, 255, 0.18); border-radius: 20px; padding: 28px 24px;
+    box-shadow: 0 10px 30px rgba(45, 127, 224, 0.06);
+  }
+  .step-num {
+    width: 44px; height: 44px; border-radius: 13px; margin-bottom: 18px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px; font-weight: 800; color: white;
+    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
+    box-shadow: 0 8px 20px rgba(74, 158, 255, 0.35);
+  }
+  .step h3 { font-size: 19px; font-weight: 700; color: #16243a; margin-bottom: 8px; }
+  .step p { font-size: 15px; line-height: 1.6; color: #4f6079; }
+
+  /* Portal */
+  .portal { background: linear-gradient(180deg, #eaf3ff 0%, #f4f9ff 100%); }
+  .portal-inner {
+    max-width: 1120px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center;
+  }
+  .portal-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+  .portal-list li { padding-left: 18px; border-left: 3px solid #4a9eff; }
+  .portal-list strong { display: block; font-size: 17px; color: #16243a; margin-bottom: 4px; }
+  .portal-list span { font-size: 15px; line-height: 1.55; color: #4f6079; }
+  .portal-mock {
+    background: white; border-radius: 18px; overflow: hidden;
+    border: 1px solid rgba(122, 178, 255, 0.25);
+    box-shadow: 0 40px 90px rgba(45, 127, 224, 0.2);
+    transform: perspective(1400px) rotateY(-6deg) rotateX(3deg);
+  }
+  .mock-top { display: flex; align-items: center; gap: 7px; padding: 12px 16px; background: #eef4fc; }
+  .mock-top > span { width: 10px; height: 10px; border-radius: 50%; background: #c8d6ea; }
+  .mock-url { margin-left: 12px; font-size: 12px; font-weight: 600; color: #5a6b82; }
+  .mock-body { padding: 24px; }
+  .mock-welcome { font-size: 22px; font-weight: 800; color: #16243a; margin-bottom: 14px; }
+  .mock-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+  .mock-tabs span { font-size: 12px; font-weight: 700; color: #5a6b82; padding: 6px 10px; border-radius: 8px; background: #f2f6fc; }
+  .mock-tabs span.on { background: #2d7fe0; color: white; }
+  .mock-block { padding: 14px 16px; border-radius: 12px; border: 1px solid #e3eaf4; margin-bottom: 10px; }
+  .mock-h { font-size: 13px; font-weight: 700; color: #16243a; margin-bottom: 10px; }
+  .mock-line { height: 8px; border-radius: 4px; background: #e6eef9; margin-bottom: 7px; }
+
+  /* Team */
+  .team { max-width: 820px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .person {
+    text-align: center; background: white; border: 1px solid rgba(122, 178, 255, 0.18);
+    border-radius: 24px; padding: 32px 28px; box-shadow: 0 10px 30px rgba(45, 127, 224, 0.06);
+  }
+  .person-photo {
+    width: 140px; height: 140px; border-radius: 50%; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #eaf3ff, #cfe4ff); border: 2px dashed #9cc4f5;
+  }
+  .person-photo span { font-size: 48px; font-weight: 800; color: #2d7fe0; }
+  .person h3 { font-size: 22px; font-weight: 800; color: #16243a; }
+  .person-role { font-size: 14px; font-weight: 700; color: #2d7fe0; margin: 4px 0 12px; }
+  .person p { font-size: 15px; line-height: 1.6; color: #4f6079; }
+
+  /* CTA */
+  .cta-band { padding: 40px 28px 100px; }
+  .cta-card {
+    max-width: 880px; margin: 0 auto; text-align: center; color: white;
+    padding: 60px 48px; border-radius: 28px;
+    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%);
+    box-shadow: 0 30px 70px rgba(45, 127, 224, 0.35);
+  }
+  .cta-card h2 { font-size: 40px; font-weight: 800; letter-spacing: -1px; margin-bottom: 14px; }
+  .cta-card p { font-size: 18px; line-height: 1.6; color: rgba(255,255,255,0.92); max-width: 560px; margin: 0 auto 30px; }
+  .cta-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+  .cta-email { color: white; font-weight: 600; font-size: 15px; opacity: 0.9; overflow-wrap: anywhere; }
+
+  /* Responsive */
+  @media (max-width: 960px) {
+    .hero { padding: 120px 20px 70px; }
+    .hero-inner, .work-inner, .portal-inner, .package { grid-template-columns: 1fr; gap: 40px; }
+    .hero-title { font-size: 42px; letter-spacing: -1.2px; }
+    .hero-visual { max-width: 600px; margin: 0 auto; width: 100%; }
+    .hero-phone { width: 120px; right: 0; }
+    .work-visual { order: -1; max-width: 640px; margin: 0 auto; width: 100%; }
+    .work-phone { width: 120px; left: 0; }
+    .section { padding: 70px 20px; }
+    .section-title { font-size: 32px; }
+    .package { padding: 36px 26px; }
+    .package h3 { font-size: 28px; }
+    .service-grid { grid-template-columns: 1fr 1fr; }
+    .service-card, .service-card:nth-child(4) { grid-column: auto; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    .portal-mock { transform: none; }
+    .cta-card { padding: 44px 24px; }
+    .cta-card h2 { font-size: 30px; }
+  }
+  @media (max-width: 600px) {
+    .hero { padding: 110px 16px 60px; }
+    .section { padding: 60px 16px; }
+    .cta-band { padding: 20px 16px 70px; }
+    .hero-title { font-size: 36px; }
+    .hero-sub { font-size: 17px; }
+    .hero-actions a { flex: 1 1 100%; }
+    .hero-phone { width: 96px; border-radius: 20px; padding: 5px; }
+    .hero-phone .phone-screen { border-radius: 15px; }
+    .hero-caption { font-size: 12px; }
+    .work-phone { width: 96px; border-radius: 20px; padding: 5px; }
+    .work-phone .phone-screen { border-radius: 15px; }
+    .service-grid, .steps, .team { grid-template-columns: 1fr; }
+    .package { padding: 28px 20px; border-radius: 22px; }
   }
 `;

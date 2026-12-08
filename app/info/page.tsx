@@ -60,7 +60,7 @@ export default function InfoPage() {
           <h2>Your results, on your terms</h2>
           <p>
             Your performance data is available through your own Scramble login, at any time.
-            Key metrics and a weekly summary give you a clear view of what&apos;s working,
+            Key metrics and a monthly report give you a clear view of what&apos;s working,
             without waiting for the next report.
           </p>
         </div>
@@ -97,13 +97,13 @@ export default function InfoPage() {
       {/* CTAs */}
       <section className="info-cta">
         <Link href="/contact" className="sc-btn-primary info-cta-btn">
-          Start a conversation
+          Book a free call
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
             <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </Link>
-        <Link href="/pricing" className="info-cta-secondary">
-          View pricing
+        <Link href="/landing#services" className="info-cta-secondary">
+          See our services
         </Link>
       </section>
 
@@ -112,11 +112,12 @@ export default function InfoPage() {
   );
 }
 
-// TODO(content): confirm the service list before publishing.
 const SERVICES = [
-  "Search visibility (SEO)",
-  "Paid advertising",
-  "Social campaigns",
+  "Website design & build",
+  "SEO and keyword research",
+  "Google & Meta ads",
+  "Content days & social media",
+  "Business listings & local SEO",
 ];
 
 const STEPS = [

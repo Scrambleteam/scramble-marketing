@@ -142,7 +142,7 @@ export default function CookiePolicyPage() {
               <p>
                 <strong>Scramble Marketing Hub</strong><br />
                 Email:{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
               <p>
                 For full details about how we handle your personal data, please read our{" "}

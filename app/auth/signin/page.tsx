@@ -47,8 +47,8 @@ export default function SigninPage() {
             </div>
             <span className="sc-logo-text">Scramble</span>
           </Link>
-          <Link href="/pricing" className="sc-link" style={{ fontSize: 15 }}>
-            Pricing
+          <Link href="/contact" className="sc-link" style={{ fontSize: 15 }}>
+            Book a free call
           </Link>
         </div>
       </nav>
@@ -95,7 +95,7 @@ export default function SigninPage() {
           </form>
 
           <p className="signin-foot">
-            New to Scramble? <Link href="/pricing" className="sc-link">Choose a plan</Link>
+            New to Scramble? <Link href="/contact" className="sc-link">Book a free call</Link>
           </p>
         </div>
       </div>

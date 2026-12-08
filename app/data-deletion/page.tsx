@@ -43,8 +43,8 @@ export default function DataDeletionPage() {
               </p>
               <p>
                 Email{" "}
-                <a href="mailto:helloscrambleteam@gmail.com?subject=Data%20deletion%20request">
-                  helloscrambleteam@gmail.com
+                <a href="mailto:partnerships@scramblemarketing.co.uk?subject=Data%20deletion%20request">
+                  partnerships@scramblemarketing.co.uk
                 </a>{" "}
                 with the subject &ldquo;Data deletion request&rdquo;. Please send it from the email
                 address you used to sign up, and include your company name, so we can confirm it is

@@ -198,9 +198,9 @@ export default function ContactPage() {
               <span className="contact-method-label">WhatsApp</span>
               <span className="contact-method-value">+44 7304 025648</span>
             </a>
-            <a href="mailto:helloscrambleteam@gmail.com" className="contact-method">
+            <a href="mailto:partnerships@scramblemarketing.co.uk" className="contact-method">
               <span className="contact-method-label">Email</span>
-              <span className="contact-method-value">helloscrambleteam@gmail.com</span>
+              <span className="contact-method-value">partnerships@scramblemarketing.co.uk</span>
             </a>
           </aside>
         </div>

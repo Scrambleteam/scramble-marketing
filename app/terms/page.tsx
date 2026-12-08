@@ -47,7 +47,7 @@ export default function TermsOfServicePage() {
               </p>
               <p>
                 <strong>Contact Email:</strong>{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
             </section>
 
@@ -197,7 +197,7 @@ export default function TermsOfServicePage() {
               <p>
                 <strong>Scramble Group Ltd</strong><br />
                 Email:{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
             </section>
           </div>
