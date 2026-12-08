@@ -15,6 +15,7 @@ import MotionRoot from "@/components/site/MotionRoot";
 
 const ONLY_VANS_URL = "https://www.onlyvanslimited.com";
 const SHOT_DESKTOP = { src: "/work/only-vans-full-desktop.jpg", width: 1440, height: 6016 };
+const HERO_SHOT = { src: "/work/hero-laptop.jpg", width: 2400, height: 1357 };
 const SHOT_MOBILE = { src: "/work/only-vans-full-mobile.jpg", width: 780, height: 19988 };
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
@@ -31,34 +32,41 @@ export default function LandingPage() {
 
       {/* ─── Hero ─── */}
       <section className="hero" data-progress="exit">
-        <div className="aurora" aria-hidden>
-          <span className="a1" /><span className="a2" /><span className="a3" />
+        <div className="hero-media" aria-hidden>
+          <Image
+            src={HERO_SHOT.src}
+            alt=""
+            fill
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="hero-img"
+          />
         </div>
-        <div className="grid-bg" aria-hidden />
+        <div className="hero-shade" aria-hidden />
 
         <div className="hero-copy">
-          <div className="pill rise" style={{ "--d": "0s" } as Vars}>
-            <span className="pill-dot" />Web design &amp; marketing for local businesses
-          </div>
-          <div className="hero-stack" data-tilt>
-            <MacBook />
+          <div className="hero-text">
+            <div className="pill rise" style={{ "--d": "0s" } as Vars}>
+              <span className="pill-dot" />Web design &amp; marketing for local businesses
+            </div>
             <h1 className="hero-title">
               <span className="l1"><Words text="Websites that look the part" start={1} /></span>
               <span className="l2 gold-line"><Words text="and win the work." start={6} /></span>
             </h1>
-            <div className="chip chip-1"><Check /> Designed &amp; built by Scramble</div>
-            <div className="chip chip-2"><Dot /> Mobile-first</div>
-            <div className="chip chip-3"><Dot gold /> Ready for Google</div>
+            <p className="hero-sub rise" style={{ "--d": "0.85s" } as Vars}>
+              We design and build your website, get it found on Google, and keep the
+              enquiries coming with SEO, ads and social. One small team, one plan, and a
+              clear report every month.
+            </p>
+            <div className="hero-actions rise" style={{ "--d": "1s" } as Vars}>
+              <Link href="/contact" className="btn-primary">Book a free call <Arrow /></Link>
+              <a href="#work" className="btn-glass">See our work</a>
+            </div>
           </div>
-          <p className="hero-sub rise" style={{ "--d": "0.85s" } as Vars}>
-            We design and build your website, get it found on Google, and keep the
-            enquiries coming with SEO, ads and social. One small team, one plan, and a
-            clear report every month.
-          </p>
-          <div className="hero-actions rise" style={{ "--d": "1s" } as Vars}>
-            <Link href="/contact" className="btn-primary">Book a free call <Arrow /></Link>
-            <a href="#work" className="btn-glass">See our work</a>
-          </div>
+          <a href="#work" className="hero-caption rise" style={{ "--d": "1.3s" } as Vars}>
+            <span className="cap-dot" />On screen: onlyvanslimited.com, designed &amp; built by Scramble
+          </a>
         </div>
       </section>
 
@@ -315,56 +323,6 @@ function ScrollWords({ text }: { text: string }) {
 
 type Shot = { src: string; width: number; height: number };
 
-/**
- * A 3D laptop built from CSS faces (lid, screen, keyboard deck, edges, back)
- * that turns slowly on a tilted axis behind the hero headline. The screen
- * shows the real Only Vans site, scrolling.
- */
-function MacBook() {
-  return (
-    <div className="mb-scene" aria-hidden>
-      <div className="mb-pivot">
-        <div className="mb">
-          <div className="mb-shadow" />
-          <div className="mb-deck-bottom" />
-          <div className="mb-side mb-side-l" />
-          <div className="mb-side mb-side-r" />
-          <div className="mb-front" />
-          <div className="mb-deck">
-            <div className="mb-keys">
-              {Array.from({ length: 78 }, (_, i) => <i key={i} />)}
-            </div>
-            <div className="mb-pad" />
-          </div>
-          <div className="mb-lid">
-            <div className="lid-edge lid-edge-t" />
-            <div className="lid-edge lid-edge-l" />
-            <div className="lid-edge lid-edge-r" />
-            <div className="lid-back">
-              <svg width="64" height="64" viewBox="0 0 24 24" fill="none">
-                <path d="M13 2L4.5 12.5H11L9 22L18.5 10.5H12L13 2Z" fill="currentColor" />
-              </svg>
-            </div>
-            <div className="lid-face">
-              <div className="screen auto">
-                <Image
-                  src={SHOT_DESKTOP.src}
-                  alt=""
-                  width={SHOT_DESKTOP.width}
-                  height={SHOT_DESKTOP.height}
-                  sizes="(max-width: 760px) 420px, 900px"
-                  loading="eager"
-                  fetchPriority="high"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Laptop({ shot, mode, alt, eager }: { shot: Shot; mode: "auto" | "progress"; alt: string; eager?: boolean }) {
   return (
     <div className="laptop">
@@ -422,10 +380,6 @@ function Plus() {
       </svg>
     </span>
   );
-}
-
-function Dot({ gold }: { gold?: boolean }) {
-  return <span className={`live-dot${gold ? " gold" : ""}`} aria-hidden />;
 }
 
 const icon = (d: string): ReactNode => (
@@ -546,146 +500,66 @@ const homeStyles = `
   .rise { animation: rise 1.1s var(--ease) both; animation-delay: var(--d, 0s); }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
 
-  /* ── Hero ── */
-  .hero { position: relative; padding: 150px 24px 40px; text-align: center; isolation: isolate; }
-  .aurora { position: absolute; inset: -10% 0 0; z-index: -2; overflow: hidden; pointer-events: none; }
-  .aurora span { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
-  .aurora .a1 { width: 620px; height: 620px; left: -8%; top: 4%; background: #2d7fe0; animation: drift1 22s ease-in-out infinite alternate; }
-  .aurora .a2 { width: 520px; height: 520px; right: -6%; top: 18%; background: #1a4fa0; animation: drift2 26s ease-in-out infinite alternate; }
-  .aurora .a3 { width: 360px; height: 360px; left: 42%; top: 46%; background: #f4b942; opacity: .22; animation: drift3 18s ease-in-out infinite alternate; }
-  @keyframes drift1 { to { transform: translate(18vw, 8vh) scale(1.15); } }
-  @keyframes drift2 { to { transform: translate(-16vw, 12vh) scale(.9); } }
-  @keyframes drift3 { to { transform: translate(-14vw, -10vh) scale(1.3); } }
-  .grid-bg {
-    position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
-    background-size: 64px 64px;
-    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 20%, transparent 75%);
-            mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 20%, transparent 75%);
+  /* ── Hero ──
+     A real photo of the Only Vans site on a laptop (made with Higgsfield),
+     full-bleed. Text sits on a calm, shaded left side; the photo settles
+     in slowly and drifts back as you scroll, for depth without busyness. */
+  .hero {
+    position: relative; isolation: isolate; overflow: hidden;
+    min-height: min(100svh, 940px); display: flex; align-items: center;
+    padding: 130px 24px 110px; text-align: left;
+    background: radial-gradient(ellipse 60% 70% at 72% 46%, #0b1a36 0%, var(--ink) 72%);
   }
-  .hero-copy { max-width: 1180px; margin: 0 auto; transform: translateY(calc(var(--p, 0) * -60px)); opacity: calc(1 - var(--p, 0) * 0.9); }
+  .hero-media {
+    position: absolute; z-index: -2; right: -3%; top: 50%; width: min(80vw, 1480px); aspect-ratio: 2400 / 1357;
+    translate: 0 -47%;
+    transform: translateY(calc(var(--p, 0) * 90px)) scale(calc(1 + var(--p, 0) * .06));
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 94%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 80%, transparent 100%);
+    -webkit-mask-composite: source-in;
+            mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 94%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 80%, transparent 100%);
+            mask-composite: intersect;
+  }
+  .hero-img { object-fit: cover; animation: heroSettle 2.6s var(--ease) both, heroDrift 28s ease-in-out 2.6s infinite alternate; }
+  @keyframes heroSettle { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: scale(1.02); } }
+  @keyframes heroDrift { from { transform: scale(1.02); } to { transform: scale(1.06) translateX(-1%); } }
+  .hero-shade {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(5,11,22,.7) 0%, rgba(5,11,22,.45) 30%, rgba(5,11,22,0) 50%),
+      linear-gradient(180deg, rgba(5,11,22,0) 78%, var(--ink) 100%);
+  }
+  .hero-copy {
+    position: relative; width: 100%; max-width: 1180px; margin: 0 auto;
+    transform: translateY(calc(var(--p, 0) * -50px)); opacity: calc(1 - var(--p, 0) * 0.9);
+  }
+  .hero-text { max-width: 600px; }
   .pill {
     display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px;
     font-size: 14px; font-weight: 600; color: #cfe0f7; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
-    margin-bottom: 28px; backdrop-filter: blur(8px);
+    margin-bottom: 26px; backdrop-filter: blur(8px);
   }
-  .pill-dot, .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 0 rgba(74,158,255,.6); animation: ping 2s ease-out infinite; flex-shrink: 0; }
-  .live-dot.gold { background: var(--gold); box-shadow: 0 0 0 0 rgba(244,185,66,.6); animation-name: pingGold; }
-  @keyframes ping { to { box-shadow: 0 0 0 10px rgba(74,158,255,0); } }
-  @keyframes pingGold { to { box-shadow: 0 0 0 10px rgba(244,185,66,0); } }
+  .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); flex-shrink: 0; box-shadow: 0 0 0 4px rgba(74,158,255,.18); }
 
-  .hero-title { font-size: clamp(40px, 6.6vw, 86px); font-weight: 800; line-height: 1.02; letter-spacing: -0.045em; color: white; margin-bottom: 26px; }
+  .hero-title { font-size: clamp(38px, 4.6vw, 64px); font-weight: 800; line-height: 1.05; letter-spacing: -0.04em; color: white; margin-bottom: 24px; }
+  .hero-title .l1, .hero-title .l2 { display: block; text-wrap: balance; }
   .w { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 0 .1em; margin-bottom: -.1em; }
   .w > span { display: inline-block; animation: wordUp 1.1s var(--ease) both; animation-delay: var(--d); }
   @keyframes wordUp { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
-  .gold-line { display: block; }
-  .gold-line .w > span, .gold-text {
+  .gold-line .w > span, .gold-text { color: var(--gold); }
+  .gold-text {
     background: linear-gradient(100deg, #f4b942 0%, #f4b942 38%, #fff0c4 50%, #f4b942 62%, #f4b942 100%);
     background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 6s linear infinite;
   }
-  .gold-line .w > span { animation: wordUp 1.1s var(--ease) both, shimmer 6s linear infinite; animation-delay: var(--d), 1.6s; }
-  .gold-text { animation: shimmer 6s linear infinite; }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -120% 0; } }
-  .hero-sub { font-size: clamp(17px, 1.6vw, 20px); line-height: 1.65; color: var(--mut); max-width: 640px; margin: 0 auto 34px; }
-  .hero-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
-
-  /* Headline wraps around the laptop: line 1 above, line 2 below, laptop behind */
-  .hero-stack {
-    --stack-h: 640px; --s: .64;
-    position: relative; display: grid; place-items: center; min-height: var(--stack-h);
-    margin: 0 auto 26px; max-width: 1180px;
+  .hero-sub { font-size: clamp(17px, 1.45vw, 19px); line-height: 1.7; color: #c6d4e8; max-width: 500px; margin: 0 0 34px; }
+  .hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+  .hero-caption {
+    position: absolute; right: 0; bottom: -70px; display: inline-flex; align-items: center; gap: 9px;
+    font-size: 13px; font-weight: 600; color: #9db0c9; text-decoration: none; transition: color .2s;
   }
-  .hero-stack > * { grid-area: 1 / 1; }
-  .hero-stack::after {
-    content: ''; grid-area: 1 / 1; align-self: stretch; justify-self: stretch; z-index: 1; pointer-events: none; margin: 0 -20vw;
-    background: radial-gradient(ellipse 46% 58% at 50% 52%, transparent 45%, rgba(5,11,22,.55) 80%, rgba(5,11,22,.85) 100%);
-    -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 30%, black 80%, transparent 100%);
-            mask-image: linear-gradient(180deg, transparent 0%, black 30%, black 80%, transparent 100%);
-  }
-  .hero-stack .hero-title {
-    position: relative; z-index: 2; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between;
-    margin: 0; font-size: clamp(36px, 6.2vw, 84px);
-  }
-  .hero-stack .l1 { display: block; text-shadow: 0 6px 40px rgba(5,11,22,.9), 0 2px 10px rgba(5,11,22,.6); }
-  .hero-stack .l2 { display: block; filter: drop-shadow(0 6px 24px rgba(5,11,22,.9)); }
-
-  .chip {
-    position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 9px; white-space: nowrap;
-    padding: 10px 15px; border-radius: 14px; font-size: 14px; font-weight: 700; color: white;
-    background: rgba(13, 28, 52, .72); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(12px);
-    box-shadow: 0 18px 40px rgba(0,0,0,.35); animation: bob 6s ease-in-out infinite;
-  }
-  .chip-1 { left: 2%; top: 38%; }
-  .chip-2 { right: 3%; top: 30%; animation-delay: -2s; }
-  .chip-3 { right: 9%; bottom: 24%; animation-delay: -4s; }
-
-  /* ── The 3D laptop ── */
-  .mb-scene {
-    --W: 880px; --H: 560px; --D: 590px; --T: 14px; --L: 7px;
-    position: relative; z-index: 1; width: 0; height: 0; place-self: center;
-    perspective: 2600px; pointer-events: none;
-    animation: rise 1.6s var(--ease) both; animation-delay: .3s;
-  }
-  .mb-scene * { position: absolute; transform-style: preserve-3d; }
-  .mb-pivot {
-    left: 0; top: 0;
-    transform: translateY(calc(var(--H) * var(--s) * .32)) scale(calc(var(--s) * (1 - var(--p, 0) * .12)))
-               rotateX(calc(-19deg + var(--rx, 0deg) + var(--p, 0) * 10deg)) rotateZ(-7deg) rotateY(var(--ry, 0deg));
-    transition: transform .4s ease-out;
-  }
-  .mb { left: 0; top: 0; animation: mbSpin 34s cubic-bezier(.45,.05,.55,.95) infinite; }
-  /* Slow sweep across the front, then one full turn round the back */
-  @keyframes mbSpin {
-    0% { transform: rotateY(-34deg); }
-    70% { transform: rotateY(34deg); }
-    100% { transform: rotateY(326deg); }
-  }
-
-  .mb-deck, .mb-deck-bottom, .mb-shadow { left: calc(var(--W) / -2); top: 0; width: var(--W); height: var(--D); transform-origin: 50% 0; border-radius: 0 0 22px 22px; }
-  .mb-deck {
-    transform: rotateX(90deg);
-    background: linear-gradient(180deg, #c9d1dc 0%, #b9c2ce 60%, #aab4c1 100%);
-    box-shadow: inset 0 2px 0 rgba(255,255,255,.6);
-  }
-  .mb-deck::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 18px; background: linear-gradient(180deg, #59626f, #9aa4b1); }
-  .mb-deck-bottom { transform: translateY(var(--T)) rotateX(90deg); background: #4e5764; backface-visibility: hidden; }
-  .mb-shadow { transform: translateY(calc(var(--T) + 30px)) rotateX(90deg) scale(1.15); background: radial-gradient(closest-side, rgba(0,0,0,.75), transparent); filter: blur(24px); }
-  .mb-front { left: calc(var(--W) / -2); top: 0; width: var(--W); height: var(--T); transform: translateZ(var(--D)); border-radius: 0 0 14px 14px; background: linear-gradient(180deg, #a7b1be, #6f7987); }
-  .mb-front::after { content: ''; position: absolute; left: 50%; top: 0; width: 120px; height: 5px; transform: translateX(-50%); border-radius: 0 0 6px 6px; background: #5c6573; }
-  .mb-side { top: 0; width: var(--D); height: var(--T); transform-origin: 0 0; transform: rotateY(-90deg); background: linear-gradient(180deg, #9aa4b1, #6c7684); }
-  .mb-side-l { left: calc(var(--W) / -2); }
-  .mb-side-r { left: calc(var(--W) / 2); }
-  .mb-keys {
-    left: 9%; right: 9%; top: 7%; height: 46%; padding: 10px; border-radius: 10px;
-    display: grid; grid-template-columns: repeat(13, 1fr); gap: 6px; background: #9aa3b0;
-    box-shadow: inset 0 2px 6px rgba(0,0,0,.25);
-  }
-  .mb-keys i { position: relative; border-radius: 5px; background: linear-gradient(180deg, #252d3a, #161c26); box-shadow: 0 1px 0 rgba(255,255,255,.12) inset; }
-  .mb-pad { left: 31%; right: 31%; bottom: 7%; height: 34%; border-radius: 14px; background: linear-gradient(180deg, #c2cad5, #b0b9c5); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08), inset 0 2px 4px rgba(0,0,0,.08); }
-
-  .mb-lid { left: calc(var(--W) / -2); top: calc(var(--H) * -1); width: var(--W); height: var(--H); transform-origin: 50% 100%; transform: rotateX(13deg); }
-  .lid-face, .lid-back { inset: 0; border-radius: 22px 22px 6px 6px; backface-visibility: hidden; }
-  .lid-face {
-    background: #080c13; padding: 18px 18px 30px; border: 1px solid #2b3445;
-    box-shadow: 0 0 120px rgba(74,158,255,.25);
-  }
-  .lid-face .screen { position: relative; width: 100%; height: 100%; border-radius: 8px; }
-  .lid-face::after {
-    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(115deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 32%, rgba(255,255,255,0) 70%, rgba(255,255,255,.05) 100%);
-  }
-  .lid-back {
-    transform: translateZ(calc(var(--L) * -1)) rotateY(180deg);
-    display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.55);
-    background: linear-gradient(135deg, #d3dae3 0%, #a4aebb 45%, #c3cbd6 100%);
-  }
-  .lid-back svg { position: static; filter: drop-shadow(0 1px 0 rgba(0,0,0,.15)); }
-  .lid-edge { background: linear-gradient(90deg, #8792a1, #b3bcc8, #8792a1); }
-  .lid-edge-t { left: 0; top: 0; width: 100%; height: var(--L); transform-origin: 50% 0; transform: rotateX(-90deg); border-radius: 4px; }
-  .lid-edge-l, .lid-edge-r { top: 14px; width: var(--L); height: calc(100% - 14px); transform-origin: 0 50%; transform: rotateY(90deg); }
-  .lid-edge-l { left: 0; }
-  .lid-edge-r { left: 100%; }
-  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -12px; } }
+  .hero-caption:hover { color: white; }
+  .cap-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
 
   /* ── Devices ── */
   .laptop-lid { background: #0d1626; border-radius: 16px 16px 6px 6px; padding: 12px 12px 14px; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 50px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.4), 0 30px 80px rgba(45,127,224,.18); }
@@ -855,8 +729,13 @@ const homeStyles = `
 
   /* ── Responsive ── */
   @media (max-width: 1000px) {
-    .hero-stack { --stack-h: 520px; --s: .58; }
-    .chip-1 { left: 0; }
+    .hero { min-height: auto; display: block; padding: 70px 24px 64px; }
+    .hero-media { position: relative; right: auto; top: auto; translate: none; width: auto; aspect-ratio: 2400 / 1250; margin: 0 -24px;
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 72%, transparent 100%);
+              mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 72%, transparent 100%); }
+    .hero-shade { display: none; }
+    .hero-copy { margin-top: -24px; }
+    .hero-caption { position: static; margin-top: 24px; }
     .show { height: auto; }
     .show-sticky { position: static; height: auto; grid-template-columns: 1fr; padding: 100px 24px 110px; gap: 48px; }
     .show-devices { order: -1; max-width: 640px; width: 100%; margin: 0 auto; }
@@ -871,9 +750,10 @@ const homeStyles = `
     .portal-mock { transform: none; }
   }
   @media (max-width: 680px) {
-    .hero { padding: 116px 16px 30px; }
-    .hero-stack { --stack-h: 440px; --s: .33; }
-    .chip { display: none; }
+    .hero { padding: 64px 16px 56px; }
+    .hero-media { aspect-ratio: auto; height: 70vw; margin: 0 -16px; }
+    .hero-img { object-position: 70% 50%; }
+    .hero-copy { margin-top: -18px; }
     .pill { font-size: 12px; padding: 7px 12px; gap: 8px; }
     .hero-actions a { flex: 1 1 100%; }
     .sec { padding: 80px 16px; }
