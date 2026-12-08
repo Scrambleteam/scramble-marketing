@@ -48,7 +48,7 @@ export default function PrivacyPolicyPage() {
               <p>
                 <strong>Data Controller:</strong> Scramble Group Ltd<br />
                 <strong>Contact Email:</strong>{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
             </section>
 
@@ -335,7 +335,7 @@ export default function PrivacyPolicyPage() {
               <p>
                 <strong>Your control.</strong> Clients can ask our team to revoke our access to their
                 Google accounts at any time by contacting{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>. They can
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>. They can
                 also remove Scramble&rsquo;s access themselves at any time within their Google account
                 settings. Once access is revoked, we stop reading their data. We keep Google user data
                 only while you are an active client. When access is revoked or you leave, we delete this
@@ -387,7 +387,7 @@ export default function PrivacyPolicyPage() {
               <h2>9. How to Exercise Your Rights</h2>
               <p>
                 To exercise any of your rights, please contact us at:{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
               <p>
                 To ask us to delete your data, including data from Google or Meta, see{" "}
@@ -459,7 +459,7 @@ export default function PrivacyPolicyPage() {
               <p>
                 <strong>Scramble Group Ltd</strong><br />
                 Email:{" "}
-                <a href="mailto:helloscrambleteam@gmail.com">helloscrambleteam@gmail.com</a>
+                <a href="mailto:partnerships@scramblemarketing.co.uk">partnerships@scramblemarketing.co.uk</a>
               </p>
             </section>
           </div>
