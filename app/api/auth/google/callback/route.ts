@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminSupabaseClient } from '@/lib/supabase'
-import { AGENCY_GOOGLE_EMAIL } from '@/lib/admin'
+import { AGENCY_GOOGLE_EMAILS } from '@/lib/admin'
 import { OAUTH_STATE_COOKIE } from '@/lib/google-agency'
 
 /**
@@ -44,14 +44,22 @@ export async function GET(request: NextRequest) {
 
     // Only the agency account may be connected — clients add this address to
     // their accounts, so any other account would see none of their data.
-    if (profile.email.toLowerCase() !== AGENCY_GOOGLE_EMAIL) {
+    // Accept any of its names, or the same Google account ID as the current
+    // connection (an account keeps its ID when its address is renamed).
+    const supabase = createAdminSupabaseClient()
+    const { data: current } = await supabase
+      .from('agency_google_connection')
+      .select('google_account_id')
+      .eq('provider', 'google')
+      .maybeSingle()
+    const sameAccount = !!current?.google_account_id && current.google_account_id === profile.id
+    if (!sameAccount && !AGENCY_GOOGLE_EMAILS.includes(profile.email.toLowerCase())) {
       await revokeToken(token.refresh_token || token.access_token)
       return done(`google_error=wrong_account&account=${encodeURIComponent(profile.email)}`)
     }
 
     if (!token.refresh_token) return done('google_error=no_refresh_token')
 
-    const supabase = createAdminSupabaseClient()
     const { error } = await supabase.from('agency_google_connection').upsert(
       [
         {
