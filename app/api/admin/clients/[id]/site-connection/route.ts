@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
-import { AGENCY_GOOGLE_EMAIL } from "@/lib/admin";
+import { AGENCY_CLIENT_EMAIL } from "@/lib/admin";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { MODES, PLATFORMS } from "@/lib/site-connection";
 import { auditStartUrl } from "@/lib/site-audit/run";
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.json({
     connection: conn ?? { platform: "unknown", mode: "not_set_up", site_url: null, notes: null, detected_platform: null, detected_at: null, updated_at: null, updated_by: null, github_repo: null, github_branch: "main", github_status: "untested", github_checked_at: null, github_detail: null },
     defaultUrl: client ? auditStartUrl(client) : null,
-    agencyEmail: AGENCY_GOOGLE_EMAIL,
+    agencyEmail: AGENCY_CLIENT_EMAIL,
   });
 }
 

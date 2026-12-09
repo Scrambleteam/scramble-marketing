@@ -100,7 +100,7 @@ export default function SiteConnectionPanel({
     (data.ok ? setMessage : setError)(data.message);
   };
 
-  const instructions = accessInstructions(platform, agencyEmail || "helloscrambleteam@gmail.com");
+  const instructions = accessInstructions(platform, agencyEmail || "partnerships@scramblemarketing.co.uk");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(instructions);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { authFetch } from "@/lib/api-client";
-import { AGENCY_GOOGLE_EMAIL } from "@/lib/admin";
+import { AGENCY_CLIENT_EMAIL } from "@/lib/admin";
 import { GOOGLE_ACCESS_STEPS } from "@/lib/agency-access";
 import { metaShareText } from "@/components/dashboard/MetaShareSteps";
 import {
@@ -348,7 +348,7 @@ function AccessInstructions({ services, metaBusinessId }: { services: string[]; 
   const text = [
     ...(steps.length
       ? [
-          `Please add ${AGENCY_GOOGLE_EMAIL} as a user on your Google accounts:`,
+          `Please add ${AGENCY_CLIENT_EMAIL} as a user on your Google accounts:`,
           "",
           ...steps.map((s) => `• ${s.title}: ${s.steps}`),
         ]
