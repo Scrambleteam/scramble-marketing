@@ -18,6 +18,8 @@ export const AGENCY_GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/webmasters.readonly", // Search Console (read)
   "https://www.googleapis.com/auth/analytics.readonly", // GA4 Admin + Data (read)
   "https://www.googleapis.com/auth/adwords", // Google Ads (read + manage campaigns)
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly", // list calendars, to pick the team one
+  "https://www.googleapis.com/auth/calendar.events", // team tasks -> Scramble calendar
 ];
 
 /** httpOnly cookie holding the OAuth state between initiate and callback */

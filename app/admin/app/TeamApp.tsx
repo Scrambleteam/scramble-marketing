@@ -532,11 +532,116 @@ function MoreView({ member, setMember, onSignOut }: { member: TeamMember | null;
 
       <NotificationsCard member={member} />
 
+      <CalendarCard />
+
       <section className="ta-card">
         <Link href="/admin" className="ta-row-link">Open the full admin site →</Link>
         <button className="ta-row-link out" onClick={onSignOut}>Sign out</button>
       </section>
     </>
+  );
+}
+
+// ─── Google Calendar ────────────────────────────────────────────────────────
+
+interface CalendarStatus {
+  connected: boolean;
+  accountEmail: string | null;
+  hasScope: boolean;
+  calendarId: string | null;
+  calendarName: string | null;
+  calendars: { id: string; name: string; primary: boolean }[];
+  error: string | null;
+}
+
+function CalendarCard() {
+  const [status, setStatus] = useState<CalendarStatus | null>(null);
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const [version, setVersion] = useState(0);
+  const load = () => setVersion((v) => v + 1);
+  useEffect(() => {
+    let live = true;
+    authFetch("/api/admin/calendar")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((s: CalendarStatus) => {
+        if (!live) return;
+        setStatus(s);
+        // Default to the agency account's own (main) calendar
+        setChoice(s.calendarId ?? s.calendars.find((c) => c.primary)?.id ?? "");
+      })
+      .catch(() => live && setMessage("Couldn't check the calendar connection."));
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  const save = async () => {
+    if (!choice) return;
+    setBusy(true);
+    setMessage("Syncing your tasks…");
+    const res = await authFetch("/api/admin/calendar", { method: "PUT", body: JSON.stringify({ calendarId: choice }) });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMessage(d.error || "Couldn't save the calendar.");
+    setMessage(`✓ Syncing to ${d.calendarName}. ${d.synced} task${d.synced === 1 ? "" : "s"} added${d.failed ? `, ${d.failed} failed` : ""}.`);
+    load();
+  };
+
+  const syncNow = async () => {
+    setBusy(true);
+    setMessage("Syncing…");
+    const res = await authFetch("/api/admin/calendar", { method: "POST" });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    setMessage(res.ok ? `✓ ${d.synced} task${d.synced === 1 ? "" : "s"} synced${d.failed ? `, ${d.failed} failed` : ""}.` : "Sync failed. Try again.");
+  };
+
+  return (
+    <section className="ta-card">
+      <h2 className="ta-card-title">Google Calendar</h2>
+      {!status ? (
+        <p className="ta-note">Checking…</p>
+      ) : !status.connected ? (
+        <p className="ta-note">The agency Google account isn’t connected. Connect it on the full admin site first.</p>
+      ) : !status.hasScope ? (
+        <>
+          <p className="ta-note">
+            To show tasks in the Scramble calendar, Google needs permission to add events. On the full admin site, press
+            <strong> Reconnect</strong> on the Agency Google account panel and allow calendar access, then come back here.
+          </p>
+          <Link href="/admin" className="ta-btn primary" style={{ display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>Open the admin site</Link>
+        </>
+      ) : (
+        <>
+          <p className="ta-note">
+            Tasks with a date appear as all-day events, with the owner’s name. Ticking a task off adds a ✓; removing the date or deleting the task removes the event.
+          </p>
+          <label className="ta-field">
+            Calendar
+            <select className="ta-input" value={choice} onChange={(e) => setChoice(e.target.value)} disabled={busy}>
+              <option value="">Choose a calendar…</option>
+              {status.calendars.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}{c.primary ? " (main)" : ""}</option>
+              ))}
+            </select>
+          </label>
+          {status.error && <p className="ta-note">Couldn’t list calendars: {status.error}</p>}
+          <div className="ta-card-actions">
+            {choice !== (status.calendarId ?? "") && (
+              <button className="ta-btn primary" onClick={save} disabled={busy || !choice}>{busy ? "Saving…" : "Use this calendar"}</button>
+            )}
+            {status.calendarId && choice === status.calendarId && (
+              <button className="ta-btn" onClick={syncNow} disabled={busy}>{busy ? "Syncing…" : "Sync now"}</button>
+            )}
+          </div>
+          {status.calendarId && <p className="ta-note">✓ Syncing to <strong>{status.calendarName}</strong>.</p>}
+        </>
+      )}
+      {message && <p className="ta-note" aria-live="polite">{message}</p>}
+    </section>
   );
 }
 
