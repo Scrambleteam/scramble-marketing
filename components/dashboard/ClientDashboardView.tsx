@@ -10,6 +10,8 @@ import HeadlineMeasures, { HEADLINE_STYLES } from "@/components/dashboard/Headli
 import type { Headline } from "@/lib/client-metrics";
 import { CLIENT_TABS_STYLES, ClientActivity, ClientTab, OverviewTab, ReportLink, ReportsTab, TabBar, WorkTab } from "@/components/dashboard/ClientTabs";
 import type { LatestReportSummary } from "@/lib/reports/types";
+import ClientSetup, { CLIENT_SETUP_STYLES } from "@/components/dashboard/ClientSetup";
+import { setupSteps, type ClientSetupSite } from "@/lib/client-setup";
 
 export type DashboardMetrics = Partial<Record<"search_console" | "analytics" | "ads" | "meta_ads", ServiceData>> & {
   headline?: Headline | null;
@@ -29,6 +31,7 @@ export default function ClientDashboardView({
   activity,
   reportHref,
   nav,
+  site,
   preview = false,
 }: {
   companyName: string;
@@ -43,6 +46,8 @@ export default function ClientDashboardView({
   /** Where a report opens: the client's own page, or the admin copy in preview */
   reportHref: (id: string) => string;
   nav: React.ReactNode;
+  /** Website platform and whether our login works (undefined: loading) */
+  site: ClientSetupSite | null | undefined;
   preview?: boolean;
 }) {
   const [tab, setTab] = useState<ClientTab>("overview");
@@ -61,6 +66,11 @@ export default function ClientDashboardView({
   const metaStatus = metrics?.meta_ads?.status;
   const metaConnected = !!metaStatus && metaStatus !== "not_set_up";
 
+  // Setup checklist: shown up top until everything we can check is connected,
+  // then folded away at the bottom. Waits for data so it doesn't flash.
+  const steps = metrics && site !== undefined ? setupSteps(services, metrics, site) : null;
+  const setupDone = !!steps && steps.every((s) => s.done !== false);
+
   return (
     <div className="sc-root">
       <style>{SCRAMBLE_THEME}</style>
@@ -69,6 +79,7 @@ export default function ClientDashboardView({
       <style>{META_SHARE_STYLES}</style>
       <style>{HEADLINE_STYLES}</style>
       <style>{CLIENT_TABS_STYLES}</style>
+      <style>{CLIENT_SETUP_STYLES}</style>
 
       {nav}
 
@@ -96,6 +107,8 @@ export default function ClientDashboardView({
             </div>
           )}
         </div>
+
+        {steps && !setupDone && <ClientSetup steps={steps} site={site ?? null} compact={false} />}
 
         <HeadlineMeasures headline={metrics?.headline} />
 
@@ -125,6 +138,8 @@ export default function ClientDashboardView({
             </div>
           </div>
         )}
+
+        {steps && setupDone && <ClientSetup steps={steps} site={site ?? null} compact />}
 
         {!preview && (
           <div className="dash-footer-links">

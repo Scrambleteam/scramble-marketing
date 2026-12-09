@@ -12,6 +12,7 @@ import ClientDashboardView, { DashboardMetrics, PREVIEW_BAR_STYLES } from "@/com
 import type { ReportLink } from "@/components/dashboard/ClientTabs";
 import { toWorkItems, WorkItem } from "@/lib/client-activity";
 import { LatestReportSummary, ReportListItem, toLatest } from "@/lib/reports/types";
+import type { ClientSetupSite } from "@/lib/client-setup";
 
 /**
  * Admin only: the client's dashboard exactly as they see it when they log in
@@ -28,6 +29,7 @@ export default function ViewAsClientPage() {
   const [reports, setReports] = useState<ReportLink[] | null>(null);
   const [latestReport, setLatestReport] = useState<LatestReportSummary | null | undefined>(undefined);
   const [activity, setActivity] = useState<WorkItem[] | null>(null);
+  const [site, setSite] = useState<ClientSetupSite | null | undefined>(undefined);
 
   useEffect(() => {
     authClient.auth.getUser().then(({ data }) => {
@@ -65,6 +67,12 @@ export default function ViewAsClientPage() {
       .then((r) => (r.ok ? r.json() : { notes: [] }))
       .then((d: { notes: { id: string; created_at: string; area: string | null; content: string }[] }) => setActivity(toWorkItems(d.notes)))
       .catch(() => setActivity([]));
+
+    // Only the platform and status, as the client's own page gets them
+    authFetch(`/api/admin/clients/${id}/site-connection`)
+      .then((r) => (r.ok ? r.json() : { connection: null }))
+      .then((d: { connection: ClientSetupSite | null }) => setSite(d.connection ? { platform: d.connection.platform, mode: d.connection.mode } : null))
+      .catch(() => setSite(null));
   }, [authorized, id]);
 
   if (!authorized || (!client && !notFound)) {
@@ -94,6 +102,7 @@ export default function ViewAsClientPage() {
       reports={reports}
       latestReport={latestReport}
       activity={activity}
+      site={site}
       reportHref={(reportId) => `/admin/clients/${id}/reports/${reportId}`}
       nav={
         <nav className="sc-nav">

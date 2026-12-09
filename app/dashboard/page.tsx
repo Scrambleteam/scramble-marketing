@@ -11,6 +11,7 @@ import ClientDashboardView, { DashboardMetrics } from "@/components/dashboard/Cl
 import type { ReportLink } from "@/components/dashboard/ClientTabs";
 import type { WorkItem } from "@/lib/client-activity";
 import type { LatestReportSummary } from "@/lib/reports/types";
+import type { ClientSetupSite } from "@/lib/client-setup";
 
 interface Profile {
   email: string;
@@ -27,6 +28,7 @@ export default function ClientDashboard() {
   const [reports, setReports] = useState<ReportLink[] | null>(null);
   const [latestReport, setLatestReport] = useState<LatestReportSummary | null | undefined>(undefined);
   const [activity, setActivity] = useState<WorkItem[] | null>(null);
+  const [site, setSite] = useState<ClientSetupSite | null | undefined>(undefined);
 
   useEffect(() => {
     (async () => {
@@ -65,6 +67,11 @@ export default function ClientDashboard() {
           .then((r) => (r.ok ? r.json() : { activity: [] }))
           .then((d) => setActivity(d.activity))
           .catch(() => setActivity([]));
+
+        authFetch("/api/dashboard/setup")
+          .then((r) => (r.ok ? r.json() : { site: null }))
+          .then((d) => setSite(d.site ?? null))
+          .catch(() => setSite(null));
       }
       setLoading(false);
     })();
@@ -102,6 +109,7 @@ export default function ClientDashboard() {
       reports={reports}
       latestReport={latestReport}
       activity={activity}
+      site={site}
       reportHref={(reportId) => `/dashboard/reports/${reportId}`}
       nav={
         <nav className="sc-nav">
