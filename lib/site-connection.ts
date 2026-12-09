@@ -38,9 +38,8 @@ export interface SiteConnection {
   github_detail: string | null;
 }
 
-/** What to ask the client to do, so Scramble gets its own limited login */
-export function accessInstructions(platform: Platform, agencyEmail: string): string {
-  const intro = `Please give the Scramble team its own login on your website, so we can make the SEO changes we agree with you. You stay the owner, and you can remove us at any time.`;
+/** The steps a client follows to give Scramble its own limited login, per platform */
+export function websiteAccessSteps(platform: Platform, agencyEmail: string): string[] {
   const steps: Record<Platform, string[]> = {
     wordpress: [
       "In your WordPress dashboard, go to Users → Add New.",
@@ -72,5 +71,11 @@ export function accessInstructions(platform: Platform, agencyEmail: string): str
     other: ["Please tell us which system your website uses, and we will send the right steps."],
     unknown: ["Please tell us which system your website uses (for example WordPress or Shopify), and we will send the right steps."],
   };
-  return [intro, "", ...steps[platform].map((s, i) => `${i + 1}. ${s}`), "", "Let us know when it's done and we'll check we can see the site."].join("\n");
+  return steps[platform] ?? steps.unknown;
+}
+
+/** What to ask the client to do, so Scramble gets its own limited login */
+export function accessInstructions(platform: Platform, agencyEmail: string): string {
+  const intro = `Please give the Scramble team its own login on your website, so we can make the SEO changes we agree with you. You stay the owner, and you can remove us at any time.`;
+  return [intro, "", ...websiteAccessSteps(platform, agencyEmail).map((s, i) => `${i + 1}. ${s}`), "", "Let us know when it's done and we'll check we can see the site."].join("\n");
 }
