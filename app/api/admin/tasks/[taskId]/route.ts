@@ -1,12 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { TEAM_MEMBERS } from "@/lib/workspace";
+import { syncTaskQuietly } from "@/lib/google-calendar";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const COLUMNS =
-  "id, title, owner, due_date, scramble_user_id, source, source_id, done, done_at, done_by, created_by, scramble_users(company_name)";
+  "id, title, owner, due_date, scramble_user_id, source, source_id, done, done_at, done_by, created_by, gcal_event_id, scramble_users(company_name)";
 
 /**
  * PATCH /api/admin/tasks/[taskId]
@@ -51,6 +52,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .select(COLUMNS)
     .single();
   if (error || !data) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  after(() => syncTaskQuietly(data));
   return NextResponse.json({ task: data });
 }
 
@@ -60,7 +62,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!admin) return unauthorizedResponse("Admin access required");
   const { taskId } = await params;
   if (!UUID_RE.test(taskId)) return NextResponse.json({ error: "Task not found" }, { status: 404 });
-  const { error } = await createAdminSupabaseClient().from("team_tasks").delete().eq("id", taskId);
+  const { data, error } = await createAdminSupabaseClient().from("team_tasks").delete().eq("id", taskId).select(COLUMNS).maybeSingle();
   if (error) return NextResponse.json({ error: "Couldn't delete" }, { status: 500 });
+  if (data?.gcal_event_id) after(() => syncTaskQuietly(data, { deleted: true }));
   return NextResponse.json({ ok: true });
 }
