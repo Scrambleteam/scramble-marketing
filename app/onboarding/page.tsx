@@ -7,7 +7,7 @@ import { authClient } from "@/lib/auth-client";
 import { authFetch, authFetchOrThrow } from "@/lib/api-client";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { servicesForTier, TierKey, ServiceKey } from "@/lib/tiers";
-import { AGENCY_GOOGLE_EMAIL } from "@/lib/admin";
+import { AGENCY_CLIENT_EMAIL } from "@/lib/admin";
 import { GOOGLE_ACCESS_STEPS } from "@/lib/agency-access";
 import MetaShareSteps, { META_SHARE_STYLES } from "@/components/dashboard/MetaShareSteps";
 
@@ -57,7 +57,7 @@ function OnboardingInner() {
 
   const copyEmail = async () => {
     try {
-      await navigator.clipboard.writeText(AGENCY_GOOGLE_EMAIL);
+      await navigator.clipboard.writeText(AGENCY_CLIENT_EMAIL);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -197,7 +197,7 @@ function OnboardingInner() {
                 </div>
 
                 <div className="access-email">
-                  <code>{AGENCY_GOOGLE_EMAIL}</code>
+                  <code>{AGENCY_CLIENT_EMAIL}</code>
                   <button type="button" onClick={copyEmail} className="access-copy">
                     {copied ? "Copied" : "Copy"}
                   </button>

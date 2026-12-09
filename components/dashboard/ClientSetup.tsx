@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AGENCY_GOOGLE_EMAIL, AGENCY_PROFILE_EMAIL } from "@/lib/admin";
+import { AGENCY_CLIENT_EMAIL, AGENCY_PROFILE_EMAIL } from "@/lib/admin";
 import { GOOGLE_ACCESS_STEPS } from "@/lib/agency-access";
 import { websiteAccessSteps } from "@/lib/site-connection";
 import type { SetupStep } from "@/lib/client-setup";
@@ -84,7 +84,7 @@ function StepBody({ step, site }: { step: SetupStep; site: ClientSetupSite | nul
     case "ads":
       return (
         <>
-          <CopyEmail email={AGENCY_GOOGLE_EMAIL} label="Our Google account" />
+          <CopyEmail email={AGENCY_CLIENT_EMAIL} label="Our Google account" />
           <p className="setup-text">{GOOGLE_ACCESS_STEPS[step.key]?.steps}</p>
           {step.key === "analytics" && <p className="setup-note">If your website has more than one Analytics property, add us to each one or tell us which is the main one.</p>}
         </>
@@ -95,9 +95,9 @@ function StepBody({ step, site }: { step: SetupStep; site: ClientSetupSite | nul
       const platform = site?.platform ?? "unknown";
       return (
         <>
-          {platform !== "scramble_hosted" && <CopyEmail email={AGENCY_GOOGLE_EMAIL} label="Our login email" />}
+          {platform !== "scramble_hosted" && <CopyEmail email={AGENCY_CLIENT_EMAIL} label="Our login email" />}
           <ol className="setup-ol">
-            {websiteAccessSteps(platform, AGENCY_GOOGLE_EMAIL).map((s) => <li key={s}>{s}</li>)}
+            {websiteAccessSteps(platform, AGENCY_CLIENT_EMAIL).map((s) => <li key={s}>{s}</li>)}
           </ol>
         </>
       );

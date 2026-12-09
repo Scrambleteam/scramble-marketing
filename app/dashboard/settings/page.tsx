@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { authFetch } from "@/lib/api-client";
-import { AGENCY_GOOGLE_EMAIL } from "@/lib/admin";
+import { AGENCY_CLIENT_EMAIL } from "@/lib/admin";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import MetaShareSteps, { META_SHARE_STYLES } from "@/components/dashboard/MetaShareSteps";
 import { SERVICE_META, servicesForTier, TierKey, ServiceKey } from "@/lib/tiers";
@@ -127,7 +127,7 @@ export default function DashboardSettings() {
               <h2 className="set-card-title">Google data access</h2>
               <p style={{ color: "#5a6b82", marginBottom: 12, fontSize: 15, lineHeight: 1.6 }}>
                 Your Scramble team reads your Search Console, Analytics and Google Ads data through
-                our agency account, <strong>{AGENCY_GOOGLE_EMAIL}</strong>, which you added as a user.
+                our agency account, <strong>{AGENCY_CLIENT_EMAIL}</strong>, which you added as a user.
               </p>
               <p style={{ color: "#5a6b82", fontSize: 14, lineHeight: 1.6 }}>
                 To stop sharing, remove that address from the user settings in each Google product.
