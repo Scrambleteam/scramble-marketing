@@ -63,7 +63,7 @@ export default function TeamApp() {
   useEffect(() => {
     authClient.auth.getUser().then(({ data }) => {
       if (isAdminEmail(data.user?.email)) setAuthorized(true);
-      else router.replace("/admin-login");
+      else router.replace("/admin-login?next=/admin/app");
     });
   }, [router]);
 
@@ -240,7 +240,7 @@ function App() {
         {tab === "more" && (
           <MoreView member={member} setMember={setMember} onSignOut={async () => {
             await authClient.auth.signOut();
-            router.push("/admin-login");
+            router.push("/admin-login?next=/admin/app");
           }} />
         )}
       </main>

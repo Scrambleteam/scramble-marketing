@@ -35,7 +35,10 @@ export default function AdminLoginPage() {
       return;
     }
 
-    router.push("/");
+    // Back to where they came from (the team app passes ?next=/admin/app),
+    // otherwise the admin site. Only same-site paths are allowed.
+    const next = new URLSearchParams(window.location.search).get("next") ?? "";
+    router.replace(next.startsWith("/admin") && !next.startsWith("//") ? next : "/admin");
   };
 
   return (

@@ -25,7 +25,7 @@ export default function AdminReportPage() {
     (async () => {
       const { data } = await authClient.auth.getUser();
       if (!isAdminEmail(data.user?.email)) {
-        router.replace("/admin-login");
+        router.replace(`/admin-login?next=${encodeURIComponent(window.location.pathname)}`);
         return;
       }
       const res = await authFetch(`/api/admin/clients/${id}/reports/${reportId}`);
