@@ -22,7 +22,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     authClient.auth.getUser().then(({ data }) => {
       if (isAdminEmail(data.user?.email)) setAuthorized(true);
-      else router.replace("/admin-login");
+      else router.replace(`/admin-login?next=${encodeURIComponent(window.location.pathname)}`);
     });
   }, [router]);
 
