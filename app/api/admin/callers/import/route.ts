@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
-import { mapHeaders, normaliseDomain, normalisePhone, parseCsv, tpsFrom } from "@/lib/callers";
+import { dateFrom, mapHeaders, normaliseDomain, normalisePhone, parseCsv, tierFrom, tpsFrom } from "@/lib/callers";
+import { tierFromScore } from "@/lib/caller-prep";
 
 export const maxDuration = 60;
 
@@ -16,10 +17,14 @@ const OPEN = ["new", "no_answer", "callback"];
  *   { csv: string, assign: "split" | "<callerId>" | "none" }  import a Client Scout CSV
  *   { assignUnassigned: true }                                 split the unassigned pool between callers
  *
- * Dedupes on phone number and website (within the file and against everything
- * already imported, so businesses that were called before or flagged DNC are
- * skipped). Numbers marked as TPS/CTPS-listed are stored as do-not-call.
- * "split" gives each new business to whichever active caller has the shortest list.
+ * Reads the 21-column Client Scout export (plus optional tier, tps_status,
+ * ctps_status, tps_checked_at) and the older short headings. Dedupes on phone
+ * number and website, within the file and against everything already imported.
+ * Businesses already in the system are never re-added or re-assigned; their
+ * empty details (scores, tier, fit reason, notes...) are filled in, and a
+ * TPS/CTPS "listed" in the file always wins. Listed numbers are stored as
+ * do-not-call. "split" gives each new business to whichever active caller has
+ * the shortest list, best tiers first.
  */
 export async function POST(request: NextRequest) {
   const admin = await getAdminUser(request);
@@ -71,9 +76,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "The file needs at least a Business and a Phone column" }, { status: 400 });
 
   const get = (r: string[], k: string) => (cols[k] === undefined ? "" : (r[cols[k]] ?? "").trim());
+  const int = (r: string[], k: string) => {
+    const n = Number.parseInt(get(r, k), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const text = (r: string[], k: string, max: number) => get(r, k).slice(0, max) || null;
+
   const seenPhones = new Set<string>();
   const seenDomains = new Set<string>();
-  const candidates = [];
+  const candidates: Row[] = [];
   let noPhone = 0;
   let dupInFile = 0;
   for (const r of rows.slice(1)) {
@@ -91,42 +102,94 @@ export async function POST(request: NextRequest) {
     }
     seenPhones.add(phoneNorm);
     if (domain) seenDomains.add(domain);
-    const score = Number.parseInt(get(r, "score"), 10);
-    const tps = tpsFrom(get(r, "tps"));
+
+    const score = int(r, "score");
+    // Older files have one TPS column for both registers
+    const legacy = cols.tps !== undefined ? tpsFrom(get(r, "tps")) : "unchecked";
+    const tps = cols.tps_status !== undefined ? tpsFrom(get(r, "tps_status")) : legacy;
+    const ctps = cols.ctps_status !== undefined ? tpsFrom(get(r, "ctps_status")) : legacy;
+    const checkedAt = dateFrom(get(r, "tps_checked_at"));
+    const listed = tps === "listed" || ctps === "listed";
     candidates.push({
       business_name: business,
-      contact_name: get(r, "contact_name").slice(0, 120) || null,
-      town: get(r, "town").slice(0, 120) || null,
-      score: Number.isFinite(score) ? score : null,
+      contact_name: text(r, "contact_name", 120),
+      town: text(r, "town", 120),
+      category: text(r, "category", 120),
+      score,
+      score_seo: int(r, "score_seo"),
+      score_content: int(r, "score_content"),
+      score_outreach: int(r, "score_outreach"),
+      score_ads: int(r, "score_ads"),
+      tier: tierFrom(get(r, "tier")) ?? tierFromScore(score),
       phone: get(r, "phone").slice(0, 40),
       phone_norm: phoneNorm,
-      website: get(r, "website").slice(0, 300) || null,
+      email: text(r, "email", 200),
+      website: text(r, "website", 300),
       domain,
-      hook: get(r, "hook").slice(0, 300) || null,
+      google_profile_url: text(r, "google_profile_url", 500),
+      address: text(r, "address", 300),
+      legal_form: text(r, "legal_form", 80),
+      pecr_flag: text(r, "pecr_flag", 120),
+      fit_reason: text(r, "fit_reason", 600),
+      evidence_notes: text(r, "evidence_notes", 1500),
+      date_checked: text(r, "date_checked", 40),
+      hook: text(r, "hook", 300),
       tps_status: tps,
-      status: tps === "listed" ? "dnc" : "new",
-      dnc_reason: tps === "listed" ? "On TPS/CTPS (from import)" : null,
+      ctps_status: ctps,
+      tps_checked_at: checkedAt,
+      status: listed ? "dnc" : "new",
+      dnc_reason: listed ? "On TPS/CTPS (from import)" : null,
     });
   }
 
-  // Skip anything already in the system (previously called, booked, DNC...)
-  const existingPhones = new Set<string>();
-  const existingDomains = new Set<string>();
+  // Businesses already in the system (previously called, booked, DNC...)
+  const byPhone = new Map<string, Existing>();
+  const byDomain = new Map<string, Existing>();
+  const cols_ = "id, phone_norm, domain, " + ENRICH.join(", ") + ", tps_status, ctps_status, tps_checked_at";
   const phones = candidates.map((c) => c.phone_norm);
   const domains = candidates.map((c) => c.domain).filter((d): d is string => !!d);
   for (let i = 0; i < phones.length; i += 300) {
-    const { data } = await supabase.from("caller_prospects").select("phone_norm").in("phone_norm", phones.slice(i, i + 300));
-    for (const d of data ?? []) existingPhones.add(d.phone_norm);
+    const { data } = await supabase.from("caller_prospects").select(cols_).in("phone_norm", phones.slice(i, i + 300));
+    for (const d of (data ?? []) as unknown as Existing[]) {
+      if (d.phone_norm) byPhone.set(d.phone_norm, d);
+    }
   }
   for (let i = 0; i < domains.length; i += 300) {
-    const { data } = await supabase.from("caller_prospects").select("domain").in("domain", domains.slice(i, i + 300));
-    for (const d of data ?? []) existingDomains.add(d.domain);
+    const { data } = await supabase.from("caller_prospects").select(cols_).in("domain", domains.slice(i, i + 300));
+    for (const d of (data ?? []) as unknown as Existing[]) {
+      if (d.domain) byDomain.set(d.domain, d);
+    }
   }
-  const fresh = candidates.filter((c) => !existingPhones.has(c.phone_norm) && !(c.domain && existingDomains.has(c.domain)));
-  const alreadyKnown = candidates.length - fresh.length;
 
-  // Best scores first, so the split shares out the strongest leads evenly
-  fresh.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const fresh: Row[] = [];
+  let updatedExisting = 0;
+  let unchangedExisting = 0;
+  for (const c of candidates) {
+    const match = byPhone.get(c.phone_norm) ?? (c.domain ? byDomain.get(c.domain) : undefined);
+    if (!match) {
+      fresh.push(c);
+      continue;
+    }
+    // Fill in what's missing; never touch assignment, call status or history
+    const patch: Record<string, unknown> = {};
+    for (const k of ENRICH) if ((match[k] === null || match[k] === undefined) && c[k] !== null && c[k] !== undefined) patch[k] = c[k];
+    if (c.tps_status === "listed" && match.tps_status !== "listed") patch.tps_status = "listed";
+    if (c.ctps_status === "listed" && match.ctps_status !== "listed") patch.ctps_status = "listed";
+    const newerCheck = c.tps_checked_at && (!match.tps_checked_at || c.tps_checked_at > match.tps_checked_at);
+    if (newerCheck && c.tps_status === "clear" && c.ctps_status === "clear" && match.tps_status !== "listed" && match.ctps_status !== "listed")
+      Object.assign(patch, { tps_status: "clear", ctps_status: "clear", tps_checked_at: c.tps_checked_at });
+    if (!Object.keys(patch).length) {
+      unchangedExisting++;
+      continue;
+    }
+    patch.updated_at = new Date().toISOString();
+    const { error } = await supabase.from("caller_prospects").update(patch).eq("id", match.id);
+    if (error) console.error("[admin callers import] update", match.id, error.message);
+    else updatedExisting++;
+  }
+
+  // Best tiers and scores first, so the split shares out the strongest leads evenly
+  fresh.sort((a, b) => (TIER_RANK[String(a.tier ?? "")] ?? 3) - (TIER_RANK[String(b.tier ?? "")] ?? 3) || Number(b.score ?? -1) - Number(a.score ?? -1));
   const batch = `import-${new Date().toISOString()}`;
   const toInsert = fresh.map((c) => ({
     ...c,
@@ -149,9 +212,56 @@ export async function POST(request: NextRequest) {
     ok: true,
     added,
     listed: fresh.filter((c) => c.status === "dnc").length,
-    alreadyKnown,
+    updatedExisting,
+    alreadyKnown: unchangedExisting,
     duplicatesInFile: dupInFile,
     missingPhoneOrName: noPhone,
     assigned,
   });
 }
+
+const TIER_RANK: Record<string, number> = { A: 0, B: 1, C: 2 };
+
+// Details that a later import may fill in on an existing business
+const ENRICH = [
+  "contact_name",
+  "town",
+  "category",
+  "score",
+  "score_seo",
+  "score_content",
+  "score_outreach",
+  "score_ads",
+  "tier",
+  "email",
+  "website",
+  "google_profile_url",
+  "address",
+  "legal_form",
+  "pecr_flag",
+  "fit_reason",
+  "evidence_notes",
+  "date_checked",
+  "hook",
+] as const;
+
+type Row = {
+  business_name: string;
+  phone: string;
+  phone_norm: string;
+  domain: string | null;
+  tps_status: "unchecked" | "clear" | "listed";
+  ctps_status: "unchecked" | "clear" | "listed";
+  tps_checked_at: string | null;
+  status: string;
+  dnc_reason: string | null;
+} & { [K in (typeof ENRICH)[number]]: string | number | null };
+
+type Existing = {
+  id: string;
+  phone_norm: string | null;
+  domain: string | null;
+  tps_status: string;
+  ctps_status: string;
+  tps_checked_at: string | null;
+} & { [K in (typeof ENRICH)[number]]: string | number | null };

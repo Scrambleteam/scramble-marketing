@@ -4,6 +4,7 @@ import { unauthorizedResponse } from "@/lib/api-auth";
 import { createDiscoveryEvent } from "@/lib/google-calendar";
 import { ATTRIBUTION_DAYS, COMMISSION_PENCE, SLOT_MINUTES, freeSlots, getCallerUser, londonDate, londonTime } from "@/lib/callers";
 import { TEAM_MEMBERS } from "@/lib/workspace";
+import { screeningOf, type RegisterStatus } from "@/lib/caller-prep";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -32,11 +33,13 @@ export async function POST(request: NextRequest) {
   const supabase = createAdminSupabaseClient();
   const { data: p } = await supabase
     .from("caller_prospects")
-    .select("id, business_name, contact_name, phone, status, call_count, assigned_caller_id")
+    .select("id, business_name, contact_name, phone, status, call_count, assigned_caller_id, tps_status, ctps_status, tps_checked_at")
     .eq("id", prospectId)
     .maybeSingle();
   if (!p || p.assigned_caller_id !== caller.id) return NextResponse.json({ error: "That business isn't on your list" }, { status: 404 });
   if (["dnc", "booked", "signed"].includes(p.status)) return NextResponse.json({ error: "That business has already been dealt with" }, { status: 409 });
+  if (screeningOf(p as { tps_status: RegisterStatus; ctps_status: RegisterStatus; tps_checked_at: string | null }, Date.now()) !== "clear")
+    return NextResponse.json({ error: "Screen this number on TPS/CTPS before calling" }, { status: 409 });
 
   // 1. Still free?
   const startIso = new Date(start).toISOString();

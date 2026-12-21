@@ -12,6 +12,7 @@ import { isAdminEmail } from "@/lib/admin";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { TEAM_MEMBERS } from "@/lib/workspace";
 import { appStyles } from "@/components/admin/teamAppStyles";
+import { SCREENING_LABEL, TIER_LABEL, type Screening, type Tier } from "@/lib/caller-prep";
 
 type One<T> = T | T[] | null;
 const one = <T,>(v: One<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
@@ -148,6 +149,7 @@ function Manage() {
           <>
             <CallersCard callers={data.callers} onChange={reload} />
             <ImportCard callers={data.callers} prospects={data.prospects} onChange={reload} />
+            <ProspectsCard callers={data.callers} version={version} onChange={reload} />
             <WindowsCard windows={data.windows} onChange={reload} />
             <BookingsCard bookings={data.bookings} />
             <CommissionsCard commissions={data.commissions} callers={data.callers} onChange={reload} />
@@ -288,7 +290,7 @@ function ImportCard({ callers, prospects, onChange }: { callers: Caller[]; prosp
     setMessage(
       body.assignUnassigned
         ? `✓ Shared out. ${split || "Nothing to assign."}`
-        : `✓ Added ${d.added}${d.listed ? ` (${d.listed} on TPS/CTPS, kept as do-not-call)` : ""}. Skipped ${d.alreadyKnown} already in the system, ${d.duplicatesInFile} duplicates in the file, ${d.missingPhoneOrName} without a name or valid phone.${split ? ` Assigned: ${split}.` : ""}`
+        : `✓ Added ${d.added}${d.listed ? ` (${d.listed} on TPS/CTPS, kept as do-not-call)` : ""}. Filled in details on ${d.updatedExisting ?? 0} already in the system; ${d.alreadyKnown} unchanged. Skipped ${d.duplicatesInFile} duplicates in the file and ${d.missingPhoneOrName} without a name or valid phone.${split ? ` Assigned: ${split}.` : ""}`
     );
     setCsv("");
     setFileName("");
@@ -306,8 +308,11 @@ function ImportCard({ callers, prospects, onChange }: { callers: Caller[]; prosp
       <details className="ca-details">
         <summary>CSV columns</summary>
         <p className="ta-note">
-          Needs <b>Business</b> and <b>Phone</b>. Optional: <b>Contact</b>, <b>Town</b>, <b>Score</b>, <b>Website</b>, <b>Hook</b> (the one-line observation) and <b>TPS</b>
-          (“clear” or “listed”). Anything already imported, called or flagged is skipped, matched by phone number or website.
+          The Client Scout export (21 columns) works as it is. It needs <b>business_name</b> and <b>phone</b>; tiers come from <b>score_total</b> (A 65+, B 50–64, C under 50) unless there’s a <b>tier</b> column.
+          Optional screening columns: <b>tps_status</b>, <b>ctps_status</b> (“clear” or “listed”) and <b>tps_checked_at</b>. Anything listed becomes do-not-call.
+        </p>
+        <p className="ta-note">
+          Businesses already in the system (matched by phone or website) are never re-added or re-assigned, but empty details like scores and fit reasons are filled in, so re-uploading a file is safe.
         </p>
       </details>
       <label className="ta-field">
@@ -331,6 +336,191 @@ function ImportCard({ callers, prospects, onChange }: { callers: Caller[]; prosp
         )}
       </div>
       {message && <p className="ta-note" aria-live="polite">{message}</p>}
+    </section>
+  );
+}
+
+// ─── Prospects: tiers and TPS/CTPS screening ────────────────────────────────
+
+interface ProspectRow {
+  id: string;
+  business_name: string;
+  town: string | null;
+  category: string | null;
+  phone: string | null;
+  score: number | null;
+  tier: Tier | null;
+  tps_checked_at: string | null;
+  status: string;
+  screening: Screening;
+  callers: One<{ name: string }>;
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  new: "New",
+  no_answer: "No answer",
+  callback: "Callback",
+  not_interested: "Not interested",
+  booked: "Booked",
+  dnc: "Do not call",
+  signed: "Signed",
+};
+
+function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; version: number; onChange: () => void }) {
+  const [tier, setTier] = useState("");
+  const [screen, setScreen] = useState("");
+  const [status, setStatus] = useState("open");
+  const [caller, setCaller] = useState("");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<ProspectRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [local, setLocal] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    const q = new URLSearchParams({ status, page: String(page) });
+    if (tier) q.set("tier", tier);
+    if (screen) q.set("screen", screen);
+    if (caller) q.set("caller", caller);
+    if (query) q.set("q", query);
+    authFetch(`/api/admin/callers/prospects?${q}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => {
+        if (!live) return;
+        setRows(d.prospects);
+        setTotal(d.total);
+        setPageSize(d.pageSize);
+        setSelected(new Set());
+      })
+      .catch(() => live && setMessage("Couldn’t load prospects."));
+    return () => {
+      live = false;
+    };
+  }, [tier, screen, status, caller, query, page, version, local]);
+
+  const filter = (fn: () => void) => {
+    fn();
+    setPage(0);
+  };
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const allOnPage = !!rows?.length && rows.every((r) => selected.has(r.id));
+
+  const mark = async (ids: string[], action: "tps_clear" | "tps_listed") => {
+    if (!ids.length) return;
+    if (action === "tps_listed" && !confirm(`Mark ${ids.length === 1 ? "this business" : `${ids.length} businesses`} as listed on TPS/CTPS? They become Do Not Call for every caller.`)) return;
+    setBusy(true);
+    setMessage("");
+    const res = await authFetch("/api/admin/callers/prospects", { method: "PATCH", body: JSON.stringify({ ids, action }) });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMessage(d.error || "Couldn’t save.");
+    setMessage(
+      action === "tps_clear"
+        ? `✓ ${d.updated} marked TPS/CTPS cleared today${d.skippedListed ? ` (${d.skippedListed} already listed, left as Do Not Call)` : ""}.`
+        : `✓ ${d.updated} marked listed: Do Not Call.`
+    );
+    setLocal((v) => v + 1);
+    onChange();
+  };
+
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <section className="ta-card">
+      <h2 className="ta-card-title">Prospects</h2>
+      <div className="ca-filters">
+        <select className="ta-input" value={tier} onChange={(e) => filter(() => setTier(e.target.value))} aria-label="Tier">
+          <option value="">All tiers</option>
+          {(["A", "B", "C"] as const).map((t) => <option key={t} value={t}>Tier {t}: {TIER_LABEL[t]}</option>)}
+          <option value="none">No tier</option>
+        </select>
+        <select className="ta-input" value={screen} onChange={(e) => filter(() => setScreen(e.target.value))} aria-label="TPS/CTPS">
+          <option value="">Any TPS/CTPS status</option>
+          <option value="needs">Needs TPS/CTPS check / expired (&gt;28 days)</option>
+          <option value="clear">Clear (checked in the last 28 days)</option>
+          <option value="listed">Listed: Do Not Call</option>
+        </select>
+        <select className="ta-input" value={status} onChange={(e) => filter(() => setStatus(e.target.value))} aria-label="Call status">
+          <option value="open">Still to call</option>
+          <option value="all">All statuses</option>
+        </select>
+        <select className="ta-input" value={caller} onChange={(e) => filter(() => setCaller(e.target.value))} aria-label="Caller">
+          <option value="">Any caller</option>
+          {callers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value="unassigned">Unassigned</option>
+        </select>
+        <form
+          className="ca-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            filter(() => setQuery(search.trim()));
+          }}
+        >
+          <input className="ta-input" placeholder="Search name, town or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </form>
+      </div>
+
+      <div className="ca-bulk">
+        <label>
+          <input type="checkbox" checked={allOnPage} onChange={() => setSelected(allOnPage ? new Set() : new Set(rows?.map((r) => r.id)))} /> {selected.size ? `${selected.size} selected` : "Select page"}
+        </label>
+        <button className="ta-link" disabled={busy || !selected.size} onClick={() => mark([...selected], "tps_clear")}>TPS/CTPS Cleared</button>
+        <button className="ta-link danger" disabled={busy || !selected.size} onClick={() => mark([...selected], "tps_listed")}>TPS/CTPS Listed</button>
+        <span className="ca-muted">{total} found</span>
+      </div>
+      {message && <p className="ta-note" aria-live="polite">{message}</p>}
+
+      {!rows ? (
+        <p className="ta-note">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="ta-note">Nothing matches.</p>
+      ) : (
+        <ul className="ca-list">
+          {rows.map((r) => (
+            <li key={r.id} className="ca-prospect">
+              <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.business_name}`} />
+              <span className={`ca-tier t${r.tier ?? "x"}`} title={r.tier ? TIER_LABEL[r.tier] : "No tier"}>{r.tier ?? "–"}</span>
+              <div className="ca-prospect-body">
+                <strong>{r.business_name}</strong>
+                <span className="ca-muted">
+                  {[r.category, r.town, r.phone].filter(Boolean).join(" · ")}
+                  {r.score !== null ? ` · score ${r.score}` : ""} · {one(r.callers)?.name ?? "unassigned"} · {STATUS_LABEL[r.status] ?? r.status}
+                </span>
+                <span className={`ca-pill ${r.screening}`}>
+                  {SCREENING_LABEL[r.screening]}
+                  {r.tps_checked_at && r.screening !== "needs_check" ? ` (${date(r.tps_checked_at)})` : ""}
+                </span>
+              </div>
+              <div className="ca-prospect-actions">
+                {r.screening !== "listed" && (
+                  <button className="ta-link" disabled={busy} onClick={() => mark([r.id], "tps_clear")}>Cleared</button>
+                )}
+                {r.screening !== "listed" && (
+                  <button className="ta-link danger" disabled={busy} onClick={() => mark([r.id], "tps_listed")}>Listed</button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pages > 1 && (
+        <div className="ca-pager">
+          <button className="ta-link" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>← Previous</button>
+          <span className="ca-muted">Page {page + 1} of {pages}</span>
+          <button className="ta-link" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next →</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -541,6 +731,28 @@ function ActivityCard({ activity }: { activity: Activity[] }) {
 
 const adminStyles = `
   .ca-main { max-width: 760px; }
+  .ca-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .ca-filters .ta-input { min-height: 44px; font-size: 14px; padding: 0 10px; }
+  .ca-search { grid-column: 1 / -1; }
+  .ca-bulk { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 14px; font-weight: 700; color: #4a5a72; border-top: 1px solid rgba(122,178,255,0.2); padding-top: 8px; }
+  .ca-bulk label { display: flex; gap: 6px; align-items: center; }
+  .ca-bulk .ca-muted { margin-left: auto; }
+  .ca-prospect { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px; align-items: start; border-bottom: 1px solid rgba(122,178,255,0.18); padding-bottom: 10px; }
+  .ca-prospect:last-child { border-bottom: none; }
+  .ca-prospect input[type=checkbox], .ca-bulk input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; accent-color: #2d7fe0; }
+  .ca-prospect-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .ca-prospect-actions { display: flex; flex-direction: column; align-items: flex-end; }
+  .ca-prospect-actions .ta-link { padding: 2px 0; font-size: 13px; }
+  .ca-tier { width: 30px; height: 30px; border-radius: 8px; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+  .ca-tier.tA { background: #0b1630; color: #f4b942; }
+  .ca-tier.tB { background: rgba(45,127,224,0.12); color: #2d7fe0; }
+  .ca-tier.tC, .ca-tier.tx { background: #eef1f6; color: #5a6b82; }
+  .ca-pill { align-self: flex-start; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+  .ca-pill.clear { background: #ddf3e6; color: #17653a; }
+  .ca-pill.needs_check, .ca-pill.expired { background: #fdf0d5; color: #8a5a00; }
+  .ca-pill.listed { background: #fbe0dc; color: #a12c1f; }
+  .ca-pager { display: flex; justify-content: space-between; align-items: center; }
+
   .ca-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .ca-caller { border: 1px solid rgba(122,178,255,0.25); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
   .ca-caller-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }

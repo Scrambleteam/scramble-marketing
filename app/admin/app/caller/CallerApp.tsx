@@ -3,24 +3,36 @@
 // Cold caller screen. Callers see only their own list, tally and earnings:
 // never clients, other callers, or calendar details.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { authFetch } from "@/lib/api-client";
 import { isAdminEmail } from "@/lib/admin";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { appStyles } from "@/components/admin/teamAppStyles";
+import { ANGLES, SCREENING_LABEL, TIER_LABEL, leadAngle, type RegisterStatus, type Screening, type Tier } from "@/lib/caller-prep";
 
 interface Prospect {
   id: string;
   business_name: string;
   contact_name: string | null;
   town: string | null;
+  category: string | null;
   score: number | null;
+  tier: Tier | null;
+  score_seo: number | null;
+  score_content: number | null;
+  score_outreach: number | null;
+  score_ads: number | null;
+  fit_reason: string | null;
+  evidence_notes: string | null;
   phone: string | null;
   website: string | null;
   hook: string | null;
-  tps_status: "unchecked" | "clear" | "listed";
+  tps_status: RegisterStatus;
+  ctps_status: RegisterStatus;
+  tps_checked_at: string | null;
+  screening: Screening;
   status: "new" | "no_answer" | "callback";
   callback_at: string | null;
   last_called_at: string | null;
@@ -154,6 +166,8 @@ function CallerHome({ onOff }: { onOff: () => void }) {
   const [bookFor, setBookFor] = useState<Prospect | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const [tierFilter, setTierFilter] = useState<"all" | Tier>("all");
+  const shown = useMemo(() => (me?.prospects ?? []).filter((p) => tierFilter === "all" || p.tier === tierFilter), [me, tierFilter]);
 
   useEffect(() => {
     let live = true;
@@ -217,19 +231,33 @@ function CallerHome({ onOff }: { onOff: () => void }) {
           <p>£100 for each client you book who signs and pays their first invoice. <em>Earned</em> updates once their first payment clears.</p>
         </div>
 
-        <h2 className="ta-section-title">To call <span>{me?.prospects.length ?? ""}</span></h2>
+        <CallerRules />
+
+        <div className="cc-listhead">
+          <h2 className="ta-section-title">To call <span>{shown.length}</span></h2>
+          <div className="cc-tiers" role="group" aria-label="Filter by tier">
+            {(["all", "A", "B", "C"] as const).map((t) => (
+              <button key={t} className={tierFilter === t ? "on" : ""} aria-pressed={tierFilter === t} onClick={() => setTierFilter(t)}>
+                {t === "all" ? "All" : t}
+                <small>{t === "all" ? me?.prospects.length ?? 0 : me?.prospects.filter((p) => p.tier === t).length ?? 0}</small>
+              </button>
+            ))}
+          </div>
+        </div>
         {!me ? (
           <p className="ta-muted">Loading your list…</p>
-        ) : me.prospects.length === 0 ? (
-          <p className="ta-empty-block">Your list is empty. Herbie or Gabriel will add more businesses soon.</p>
+        ) : shown.length === 0 ? (
+          <p className="ta-empty-block">
+            {me.prospects.length ? `No Tier ${tierFilter} businesses on your list right now.` : "Your list is empty. Herbie or Gabriel will add more businesses soon."}
+          </p>
         ) : (
           <ul className="ta-list">
-            {me.prospects.map((p) => (
+            {shown.map((p) => (
               <ProspectCard
                 key={p.id}
                 p={p}
                 busy={busyId === p.id}
-                onTps={(v) => send(p, { tps: v }, v === "clear" ? "Marked as clear to call" : "Removed: on TPS/CTPS")}
+                onTps={(v) => send(p, { tps: v }, v === "clear" ? "Screened: clear on TPS and CTPS" : "Removed: on TPS/CTPS")}
                 onOutcome={(o) =>
                   o === "callback"
                     ? setCallbackFor(p)
@@ -269,6 +297,47 @@ function CallerHome({ onOff }: { onOff: () => void }) {
   );
 }
 
+const RULES_SEEN_KEY = "scramble-caller-rules-seen";
+
+/** Caller rules: open until they've been read once, then a one-line bar */
+const readRulesSeen = () => {
+  try {
+    return localStorage.getItem(RULES_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const noSubscribe = () => () => {};
+
+function CallerRules() {
+  // Read on the phone, not the server, so the "seen" flag survives reloads
+  const seen = useSyncExternalStore(noSubscribe, readRulesSeen, () => false);
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? !seen;
+  const toggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    const nowOpen = e.currentTarget.open;
+    if (nowOpen === open) return;
+    setManual(nowOpen);
+    if (!nowOpen)
+      try {
+        localStorage.setItem(RULES_SEEN_KEY, "1");
+      } catch {}
+  };
+  return (
+    <details className="cc-rules" open={open} onToggle={toggle}>
+      <summary>Caller rules</summary>
+      <ul>
+        <li><b>Goal:</b> book a free 15-minute discovery call with Herbie or Gabriel. That’s all.</li>
+        <li><b>Never quote prices:</b> “It depends on what you need — they’ll go through options on the free call.”</li>
+        <li><b>Never promise rankings or leads:</b> “Honestly, no one can guarantee that.”</li>
+        <li><b>Opt-out:</b> if they ask not to be called again, respect it straight away and tap Flag / Do not call.</li>
+      </ul>
+    </details>
+  );
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+
 function ProspectCard({
   p,
   busy,
@@ -283,33 +352,57 @@ function ProspectCard({
   onBook: () => void;
 }) {
   const [confirmDnc, setConfirmDnc] = useState(false);
-  const checked = p.tps_status === "clear";
+  const canDial = p.screening === "clear";
+  const angle = leadAngle(p);
+  const pill = p.screening === "clear" ? "ok" : p.screening === "listed" ? "stop" : "wait";
   return (
     <li className="ta-card cc-prospect">
       <div className="cc-top">
         <div>
           <h3 className="cc-name">{p.business_name}</h3>
-          <p className="cc-sub">{[p.contact_name, p.town].filter(Boolean).join(" · ") || "\u00a0"}</p>
+          <p className="cc-sub">{[p.contact_name, p.category, p.town].filter(Boolean).join(" · ") || "\u00a0"}</p>
         </div>
-        {p.score !== null && <span className="cc-score" title="Client Scout score">{p.score}</span>}
+        {p.tier && (
+          <span className={`cc-tier t${p.tier}`} title={`Tier ${p.tier}: ${TIER_LABEL[p.tier]}${p.score !== null ? `, score ${p.score}` : ""}`}>
+            {p.tier}
+            {p.score !== null && <small>{p.score}</small>}
+          </span>
+        )}
       </div>
 
       <div className="ta-chips">
+        <span className={`cc-pill ${pill}`}>{pill === "ok" ? "✓ " : pill === "stop" ? "✕ " : "! "}{SCREENING_LABEL[p.screening]}</span>
         {p.status === "callback" && p.callback_at && <span className="ta-chip late">Call back {when(p.callback_at)}</span>}
         {p.status === "no_answer" && <span className="ta-chip">No answer ×{p.call_count}</span>}
-        <span className={`ta-chip ${checked ? "owner" : "kind"}`}>{checked ? "✓ TPS/CTPS checked" : "TPS/CTPS not checked"}</span>
       </div>
 
-      {p.hook && <p className="cc-hook">“{p.hook}”</p>}
+      <section className="cc-prep" aria-label="Call prep">
+        <h4>Call prep</h4>
+        {angle ? (
+          <p className="cc-angle"><b>{ANGLES[angle].title}:</b> {ANGLES[angle].line}</p>
+        ) : (
+          <p className="cc-angle"><b>Lead angle:</b> no scores for this one. Use the notes below.</p>
+        )}
+        {p.fit_reason && <p className="cc-fact"><span>Why they fit</span>{p.fit_reason}</p>}
+        {p.evidence_notes && <p className="cc-fact"><span>Evidence</span>{p.evidence_notes}</p>}
+        {!p.fit_reason && !p.evidence_notes && p.hook && <p className="cc-fact"><span>Note</span>{p.hook}</p>}
+        <p className="cc-remind">Pick one plain-English fact — no tech jargon, and never mention their Google Business Profile unless it’s written above.</p>
+      </section>
+
       {p.website && (
         <a className="cc-site" href={siteHref(p.website)} target="_blank" rel="noopener noreferrer">{p.website.replace(/^https?:\/\//, "")} ↗</a>
       )}
 
-      {!checked ? (
+      {!canDial ? (
         <div className="cc-tps">
-          <p className="ta-note">Check {p.phone ?? "this number"} on the TPS/CTPS register before you call.</p>
+          <p className="cc-tps-title">Don’t dial until this number is screened.</p>
+          <p className="ta-note">
+            {p.screening === "expired" && p.tps_checked_at
+              ? `Last screened ${shortDate(p.tps_checked_at)}, over 28 days ago. Check ${p.phone ?? "the number"} on TPS and CTPS again.`
+              : `Check ${p.phone ?? "the number"} on both the TPS and CTPS registers.`}
+          </p>
           <div className="ta-card-actions">
-            <button className="ta-btn" disabled={busy} onClick={() => onTps("clear")}>Not listed</button>
+            <button className="ta-btn" disabled={busy} onClick={() => onTps("clear")}>Clear on both</button>
             <button className="ta-btn danger" disabled={busy} onClick={() => onTps("listed")}>Listed</button>
           </div>
         </div>
@@ -453,6 +546,33 @@ function BookSheet({ p, onClose, onBooked }: { p: Prospect; onClose: () => void;
 }
 
 const callerStyles = `
+  .cc-tier { flex-shrink: 0; min-width: 48px; height: 48px; border-radius: 12px; font-weight: 800; font-size: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0 6px; }
+  .cc-tier small { font-size: 11px; font-weight: 700; opacity: 0.8; margin-top: 2px; }
+  .cc-tier.tA { background: #0b1630; color: #f4b942; }
+  .cc-tier.tB { background: rgba(45,127,224,0.12); color: #2d7fe0; }
+  .cc-tier.tC { background: #eef1f6; color: #5a6b82; }
+  .cc-pill { font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+  .cc-pill.ok { background: #ddf3e6; color: #17653a; }
+  .cc-pill.wait { background: #fdf0d5; color: #8a5a00; }
+  .cc-pill.stop { background: #fbe0dc; color: #a12c1f; }
+  .cc-prep { background: #f4f8ff; border: 1px solid rgba(122,178,255,0.3); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .cc-prep h4 { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #2d7fe0; }
+  .cc-angle { margin: 0; font-size: 14px; line-height: 1.45; color: #16243a; }
+  .cc-fact { margin: 0; font-size: 14px; line-height: 1.45; color: #3a4a62; }
+  .cc-fact span { display: block; font-size: 11px; font-weight: 800; color: #8a97ab; text-transform: uppercase; letter-spacing: 0.6px; }
+  .cc-remind { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: #8a5a00; }
+  .cc-tps .ta-btn { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+  .cc-tps-title { margin: 0 0 2px; font-size: 14px; font-weight: 800; color: #8a5a00; }
+  .cc-rules { background: #0b1630; color: white; border-radius: 16px; padding: 12px 16px; }
+  .cc-rules summary { font-size: 14px; font-weight: 800; color: #f4b942; cursor: pointer; list-style-position: inside; }
+  .cc-rules ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: #dbe6f5; display: flex; flex-direction: column; gap: 4px; }
+  .cc-rules b { color: white; }
+  .cc-listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cc-listhead .ta-section-title { margin: 0; }
+  .cc-tiers { display: flex; background: rgba(45,127,224,0.1); border-radius: 999px; padding: 3px; }
+  .cc-tiers button { border: none; background: transparent; padding: 6px 12px; border-radius: 999px; font-family: inherit; font-size: 13px; font-weight: 800; color: #4a5a72; min-height: 36px; display: flex; gap: 4px; align-items: baseline; }
+  .cc-tiers button small { font-size: 11px; font-weight: 700; opacity: 0.7; }
+  .cc-tiers button.on { background: #2d7fe0; color: white; }
   .cc-tally { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .cc-tally div { background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%); color: white; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; box-shadow: 0 8px 20px rgba(45,127,224,0.25); }
   .cc-tally strong { font-size: 30px; font-weight: 800; line-height: 1.1; }
