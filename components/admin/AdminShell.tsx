@@ -66,6 +66,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <Link href="/admin" className="sc-link" style={{ fontSize: 15 }}>Clients</Link>
                 <Link href="/admin/agent" className="sc-link" style={{ fontSize: 15 }}>Agent lab</Link>
                 <Link href="/admin/app" className="sc-link" style={{ fontSize: 15 }}>Mobile app</Link>
+                <Link href="/admin/app/callers" className="sc-link" style={{ fontSize: 15 }}>Cold callers</Link>
                 <Link href="/admin/inbox" className="sc-link" style={{ fontSize: 15 }}>
                   Inbox{toReview > 0 && <span className="admin-nav-count">{toReview}</span>}
                 </Link>

@@ -35,6 +35,11 @@ function OnboardingInner() {
 
       // Get logged-in user
       const { data } = await authClient.auth.getUser();
+      // Cold callers have their own screen and never see the client portal
+      if (data.user?.app_metadata?.role === "caller") {
+        router.replace("/admin/app/caller");
+        return;
+      }
       const userEmail = data.user?.email || params.get("email") || "";
       setEmail(userEmail);
 
@@ -53,7 +58,7 @@ function OnboardingInner() {
       }
       setLoading(false);
     })();
-  }, []);
+  }, [router]);
 
   const copyEmail = async () => {
     try {

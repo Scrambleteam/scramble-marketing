@@ -18,19 +18,27 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setError("");
 
-    if (!isAdminEmail(email)) {
-      setError("This login is for the Scramble team only.");
-      return;
-    }
-
     setLoading(true);
-    const { error: authError } = await authClient.auth.signInWithPassword({
+    const { data: signIn, error: authError } = await authClient.auth.signInWithPassword({
       email,
       password,
     });
 
     if (authError) {
       setError(authError.message);
+      setLoading(false);
+      return;
+    }
+
+    // Cold callers only ever get their own call screen
+    if (signIn.user?.app_metadata?.role === "caller") {
+      router.replace("/admin/app/caller");
+      return;
+    }
+    // Anyone else who isn't on the team (e.g. a client) is signed straight back out
+    if (!isAdminEmail(signIn.user?.email)) {
+      await authClient.auth.signOut();
+      setError("This login is for the Scramble team only.");
       setLoading(false);
       return;
     }

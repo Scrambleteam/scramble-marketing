@@ -9,6 +9,23 @@ import { isAdminEmail } from "./admin";
  * Returns the authenticated user or null.
  */
 export async function getAuthenticatedUser(request: NextRequest) {
+  const user = await getRequestUser(request);
+  // Cold callers only ever use the /api/caller routes (see getCallerUser):
+  // every other route treats them as signed out.
+  if (user && isCallerUser(user)) return null;
+  return user;
+}
+
+/** True when the user is a cold caller. The role lives in app_metadata, which only the server can set. */
+export function isCallerUser(user: { app_metadata?: Record<string, unknown> } | null | undefined): boolean {
+  return user?.app_metadata?.role === "caller";
+}
+
+/**
+ * The signed-in user from the request, whatever their role. Only for the
+ * caller helpers; everything else uses getAuthenticatedUser / getAdminUser.
+ */
+export async function getRequestUser(request: NextRequest) {
   try {
     const authHeader = request.headers.get("authorization");
     const token = authHeader?.replace("Bearer ", "");

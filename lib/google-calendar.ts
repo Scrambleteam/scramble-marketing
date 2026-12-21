@@ -31,6 +31,7 @@ export interface SyncableTask {
   owner: string | null;
   due_date: string | null;
   done: boolean;
+  source?: string | null;
   gcal_event_id?: string | null;
   scramble_users?: { company_name: string } | { company_name: string }[] | null;
 }
@@ -110,6 +111,8 @@ async function saveEventId(taskId: string, eventId: string | null) {
  * when the task itself was deleted. Returns false if calendar sync is off.
  */
 export async function syncTaskToCalendar(t: SyncableTask, opts: { deleted?: boolean; settings?: CalendarSettings } = {}): Promise<boolean> {
+  // Discovery calls have their own timed event (see createDiscoveryEvent)
+  if (t.source === "discovery_call") return false;
   const settings = opts.settings ?? (await getCalendarSettings());
   if (!settings.connected || !settings.hasScope || !settings.calendarId) return false;
   const cal = encodeURIComponent(settings.calendarId);
@@ -158,13 +161,15 @@ export async function syncAllTasks(opts: { calendarChanged?: boolean } = {}): Pr
   const settings = await getCalendarSettings();
   if (!settings.connected || !settings.hasScope || !settings.calendarId) return { synced: 0, failed: 0 };
   const supabase = createAdminSupabaseClient();
-  if (opts.calendarChanged) await supabase.from("team_tasks").update({ gcal_event_id: null }).not("gcal_event_id", "is", null);
+  if (opts.calendarChanged)
+    await supabase.from("team_tasks").update({ gcal_event_id: null }).not("gcal_event_id", "is", null).neq("source", "discovery_call");
 
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
   const { data } = await supabase
     .from("team_tasks")
-    .select("id, title, owner, due_date, done, gcal_event_id, scramble_users(company_name)")
+    .select("id, title, owner, due_date, done, source, gcal_event_id, scramble_users(company_name)")
     .or(`due_date.gte.${since},gcal_event_id.not.is.null`)
+    .neq("source", "discovery_call")
     .limit(1000);
 
   let synced = 0;
@@ -179,4 +184,79 @@ export async function syncAllTasks(opts: { calendarChanged?: boolean } = {}): Pr
     }
   }
   return { synced, failed };
+}
+
+// ─── Discovery calls (cold callers) ─────────────────────────────────────────
+
+export interface BusyTime {
+  start: number; // epoch ms
+  end: number;
+  /** Who it is for, when the event names exactly one of the team; null = treat as busy for both */
+  owner: string | null;
+}
+
+/**
+ * Timed, busy events on the team calendar between two instants. Server only:
+ * titles are read to tell whose event it is, and are never returned to callers.
+ * All-day task events are "transparent" and never count.
+ */
+export async function listBusyTimes(from: Date, to: Date, team: readonly string[]): Promise<BusyTime[]> {
+  const settings = await getCalendarSettings();
+  if (!settings.connected || !settings.hasScope || !settings.calendarId) return [];
+  const cal = encodeURIComponent(settings.calendarId);
+  const out: BusyTime[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page++) {
+    const q = new URLSearchParams({
+      timeMin: from.toISOString(),
+      timeMax: to.toISOString(),
+      singleEvents: "true",
+      maxResults: "250",
+      fields: "nextPageToken,items(status,transparency,summary,start,end)",
+    });
+    if (pageToken) q.set("pageToken", pageToken);
+    const res = await gcal(`/calendars/${cal}/events?${q}`);
+    if (!res.ok) await fail(res);
+    const data = (await res.json()) as {
+      nextPageToken?: string;
+      items?: { status?: string; transparency?: string; summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string } }[];
+    };
+    for (const e of data.items ?? []) {
+      if (e.status === "cancelled" || e.transparency === "transparent" || !e.start?.dateTime || !e.end?.dateTime) continue;
+      const named = team.filter((m) => new RegExp(`\\b${m}\\b`, "i").test(e.summary ?? ""));
+      out.push({ start: Date.parse(e.start.dateTime), end: Date.parse(e.end.dateTime), owner: named.length === 1 ? named[0] : null });
+    }
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
+  }
+  return out;
+}
+
+/** Add a booked discovery call as a timed (busy) event. Returns the event id, or null if calendar sync is off. */
+export async function createDiscoveryEvent(b: {
+  bookingId: string;
+  owner: string;
+  start: Date;
+  end: Date;
+  business: string;
+  contact: string | null;
+  phone: string | null;
+}): Promise<string | null> {
+  const settings = await getCalendarSettings();
+  if (!settings.connected || !settings.hasScope || !settings.calendarId) return null;
+  const cal = encodeURIComponent(settings.calendarId);
+  const res = await gcal(`/calendars/${cal}/events`, {
+    method: "POST",
+    body: JSON.stringify({
+      summary: `Discovery call: ${b.contact ? `${b.contact}, ` : ""}${b.business} (${b.owner})`,
+      description: [b.phone ? `Phone: ${b.phone}` : null, `With: ${b.owner}`, "", "Booked by a Scramble caller from the team app."]
+        .filter((l) => l !== null)
+        .join("\n"),
+      start: { dateTime: b.start.toISOString(), timeZone: "Europe/London" },
+      end: { dateTime: b.end.toISOString(), timeZone: "Europe/London" },
+      extendedProperties: { private: { scrambleBookingId: b.bookingId } },
+    }),
+  });
+  if (!res.ok) await fail(res);
+  return ((await res.json()) as { id: string }).id;
 }
