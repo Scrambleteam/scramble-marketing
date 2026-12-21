@@ -33,6 +33,11 @@ export default function ClientDashboard() {
   useEffect(() => {
     (async () => {
       const { data } = await authClient.auth.getUser();
+      // Cold callers have their own screen and never see the client portal
+      if (data.user?.app_metadata?.role === "caller") {
+        router.replace("/admin/app/caller");
+        return;
+      }
       const email = data.user?.email;
 
       if (!email) {
