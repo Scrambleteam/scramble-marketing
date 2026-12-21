@@ -224,20 +224,43 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Accepted CSV headings (case and spacing don't matter) */
+/**
+ * Accepted CSV headings (case, spaces, underscores and hyphens don't matter).
+ * Covers the 21-column Client Scout export plus the optional tier / TPS / CTPS
+ * columns and the older short headings (Business, Score, Hook, TPS...).
+ */
 export const CSV_COLUMNS: Record<string, string[]> = {
-  business_name: ["business", "business name", "business_name", "company", "name"],
-  contact_name: ["contact", "contact name", "contact_name", "owner", "owner name"],
+  business_name: ["business name", "business", "company", "name"],
+  contact_name: ["contact name", "contact", "owner name", "owner"],
   town: ["town", "area", "town/area", "location", "city"],
-  score: ["score", "client scout score", "scout score"],
-  phone: ["phone", "phone number", "telephone", "tel", "number"],
+  category: ["category", "trade", "sector"],
   website: ["website", "url", "site", "web"],
+  google_profile_url: ["google profile url", "google profile", "gbp url", "google business profile"],
+  phone: ["phone", "phone number", "telephone", "tel", "number"],
+  email: ["email", "email address"],
+  address: ["address"],
+  legal_form: ["legal form"],
+  pecr_flag: ["pecr flag", "pecr"],
+  score: ["score total", "score", "client scout score", "scout score"],
+  score_seo: ["score seo"],
+  score_content: ["score content"],
+  score_outreach: ["score outreach"],
+  score_ads: ["score ads"],
+  tier: ["tier", "rating"],
+  fit_reason: ["fit reason"],
+  evidence_notes: ["evidence notes", "evidence"],
+  date_checked: ["date checked"],
   hook: ["hook", "observation", "note", "notes", "reason"],
-  tps: ["tps", "tps/ctps", "tps status", "ctps", "tps_ctps"],
+  tps_status: ["tps status"],
+  ctps_status: ["ctps status"],
+  tps_checked_at: ["tps checked at", "tps checked", "screened at", "tps ctps checked at"],
+  tps: ["tps", "tps/ctps", "tps ctps"], // older single column: applies to both registers
 };
 
+const normHeader = (h: string) => h.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+
 export function mapHeaders(header: string[]): Record<string, number> {
-  const norm = header.map((h) => h.trim().toLowerCase().replace(/\s+/g, " "));
+  const norm = header.map(normHeader);
   const out: Record<string, number> = {};
   for (const [key, names] of Object.entries(CSV_COLUMNS)) {
     const idx = norm.findIndex((h) => names.includes(h));
@@ -246,11 +269,26 @@ export function mapHeaders(header: string[]): Record<string, number> {
   return out;
 }
 
+/** A/B/C from a tier column ("A", "Tier A", "a - priority") */
+export function tierFrom(raw: string | undefined): "A" | "B" | "C" | null {
+  const m = (raw ?? "").trim().toUpperCase().match(/^(?:TIER\s*)?([ABC])\b/);
+  return m ? (m[1] as "A" | "B" | "C") : null;
+}
+
+/** A date/time from the CSV, or null. Accepts ISO and UK dd/mm/yyyy */
+export function dateFrom(raw: string | undefined): string | null {
+  const v = (raw ?? "").trim();
+  if (!v) return null;
+  const uk = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const t = uk ? Date.UTC(+uk[3], +uk[2] - 1, +uk[1], 12) : Date.parse(v);
+  return Number.isFinite(t) && t <= Date.now() + 86_400_000 ? new Date(t).toISOString() : null;
+}
+
 /** "clear" / "listed" / "unchecked" from a TPS column value */
 export function tpsFrom(raw: string | undefined): "clear" | "listed" | "unchecked" {
   const v = (raw ?? "").trim().toLowerCase();
   if (!v) return "unchecked";
-  if (/^(listed|yes|y|true|registered|on tps|tps|ctps)$/.test(v)) return "listed";
+  if (/^(listed|yes|y|true|registered|on tps|on ctps|tps|ctps)$/.test(v)) return "listed";
   if (/^(clear|no|n|false|not listed|checked|ok|pass)$/.test(v)) return "clear";
   return "unchecked";
 }

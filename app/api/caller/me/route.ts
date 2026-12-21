@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { unauthorizedResponse } from "@/lib/api-auth";
 import { getCallerUser, londonMidnight } from "@/lib/callers";
+import { TIER_ORDER, screeningOf, type RegisterStatus } from "@/lib/caller-prep";
 
 const PROSPECT_COLUMNS =
-  "id, business_name, contact_name, town, score, phone, website, hook, tps_status, status, callback_at, last_called_at, call_count";
+  "id, business_name, contact_name, town, category, score, tier, score_seo, score_content, score_outreach, score_ads, fit_reason, evidence_notes, phone, website, hook, tps_status, ctps_status, tps_checked_at, status, callback_at, last_called_at, call_count";
 
 /**
  * GET /api/caller/me
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest) {
       .eq("assigned_caller_id", caller.id)
       .in("status", ["new", "no_answer", "callback"])
       .neq("tps_status", "listed")
+      .neq("ctps_status", "listed")
       .limit(500),
     supabase.from("call_logs").select("outcome").eq("caller_id", caller.id).gte("created_at", since),
     supabase.from("caller_commissions").select("amount_pence, status, attribution_ends_at").eq("caller_id", caller.id).neq("status", "void"),
@@ -36,16 +38,20 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Couldn't load your list" }, { status: 500 });
   }
 
-  // Callbacks that are due first, then new by score, then no-answers to retry, then later callbacks
+  // Callbacks that are due now stay pinned at the top; then Tier A -> B -> C,
+  // highest score_total first; untiered last
   const now = Date.now();
-  const rank = (p: { status: string; callback_at: string | null }) =>
-    p.status === "callback" && p.callback_at && Date.parse(p.callback_at) <= now + 30 * 60_000 ? 0 : p.status === "new" ? 1 : p.status === "no_answer" ? 2 : 3;
-  const list = [...(prospects.data ?? [])].sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      (rank(a) === 1 ? (b.score ?? -1) - (a.score ?? -1) : 0) ||
-      (a.callback_at ?? a.last_called_at ?? "").localeCompare(b.callback_at ?? b.last_called_at ?? "")
-  );
+  const due = (p: { status: string; callback_at: string | null }) =>
+    p.status === "callback" && !!p.callback_at && Date.parse(p.callback_at) <= now + 30 * 60_000;
+  const list = (prospects.data ?? [])
+    .map((p) => ({ ...p, screening: screeningOf(p as { tps_status: RegisterStatus; ctps_status: RegisterStatus; tps_checked_at: string | null }, now) }))
+    .sort(
+      (a, b) =>
+        Number(due(b)) - Number(due(a)) ||
+        (TIER_ORDER[a.tier ?? ""] ?? 3) - (TIER_ORDER[b.tier ?? ""] ?? 3) ||
+        (b.score ?? -1) - (a.score ?? -1) ||
+        a.business_name.localeCompare(b.business_name)
+    );
 
   let pending = 0;
   let earned = 0;
