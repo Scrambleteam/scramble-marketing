@@ -15,6 +15,7 @@ export const PROMPT_VERSION = "v3";
 export { TASK_INFO } from "./task-info";
 export type { TaskType } from "./task-info";
 import type { TaskType } from "./task-info";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 export interface PageFacts {
   url: string;
@@ -171,6 +172,7 @@ function pickPages(rows: AuditRow[], problem: (r: AuditRow, dupes: Set<string>) 
 }
 
 export async function buildInput(task: TaskType, clientId: string): Promise<TaskInput | { error: string }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE };
   const audit = await latestAudit(clientId);
   if (!audit) return { error: "Run a website audit for this client first (Audit tab). The agent works from its results." };
   const client = await clientFacts(clientId, audit.startUrl);

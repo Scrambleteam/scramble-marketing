@@ -20,7 +20,7 @@ export async function GET(_request: NextRequest) {
     const supabase = createAdminSupabaseClient();
     const { data, error } = await supabase
       .from("scramble_users")
-      .select(`${ADMIN_CLIENT_COLUMNS}, stripe_customer_id`)
+      .select(`${ADMIN_CLIENT_COLUMNS}, stripe_customer_id, client_accounts(status)`)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -29,8 +29,9 @@ export async function GET(_request: NextRequest) {
     }
 
     const clients = await Promise.all(
-      (data || []).map(async ({ stripe_customer_id, ...client }) => ({
+      (data || []).map(async ({ stripe_customer_id, client_accounts, ...client }) => ({
         ...client,
+        account_status: ((Array.isArray(client_accounts) ? client_accounts[0] : client_accounts) as { status?: string } | null)?.status === "paused" ? "paused" : "active",
         payment_failed_since: OVERDUE_STATUSES.includes(client.subscription_status || "")
           ? await paymentMissedSince(stripe_customer_id)
           : null,

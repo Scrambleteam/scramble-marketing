@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminEmail } from "./admin";
+import { isPausedClientLogin } from "./client-accounts";
 
 /**
  * Server-side auth helper for API routes.
@@ -13,6 +14,8 @@ export async function getAuthenticatedUser(request: NextRequest) {
   // Cold callers only ever use the /api/caller routes (see getCallerUser):
   // every other route treats them as signed out.
   if (user && isCallerUser(user)) return null;
+  // Paused clients (Manage clients) are signed out of every route until resumed
+  if (user && !isAdminEmail(user.email) && (await isPausedClientLogin(user))) return null;
   return user;
 }
 

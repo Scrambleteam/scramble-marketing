@@ -18,6 +18,7 @@ import { AgentRunRow, MONTHLY_BUDGET_USD, agentConfigured, startAgentTask, spent
 import { GithubError, getFileText, listEditableFiles, parseRepo } from "../github";
 import { pathForUrl } from "../site-edit/static-html";
 import { applyEdits, proposeEdits } from "../site-edit/free-edit";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 const MAX_FILES = 8;
 
@@ -45,6 +46,7 @@ export async function sendSuggestionToAgent(
     .eq("id", suggestionId)
     .single();
   if (!s) return { error: "Suggestion not found", status: 404 };
+  if (await isClientPaused(s.scramble_user_id)) return { error: PAUSED_MESSAGE, status: 423 };
   if (s.kind !== "technical" || !s.dedupe_key?.startsWith("audit:")) {
     return { error: "The agent can only act on website audit findings so far. This kind of suggestion still needs you.", status: 400 };
   }

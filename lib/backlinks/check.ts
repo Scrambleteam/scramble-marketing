@@ -12,6 +12,7 @@ import { logActivity } from "../activity";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { auditFetch } from "@/lib/site-audit/fetch";
 import type { Rel } from "./record";
+import { isClientPaused, pausedClientIds } from "@/lib/client-accounts";
 
 const LOST_AFTER_MISSES = 2;
 const STALE_DAYS = 7;
@@ -196,6 +197,7 @@ async function runRows(supabase: SupabaseClient, rows: Row[], deadline: number) 
 
 /** Check links for one client now (all of them, or one) */
 export async function checkClientLinks(supabase: SupabaseClient, clientId: string, linkId?: string) {
+  if (await isClientPaused(clientId, supabase)) return runRows(supabase, [], Date.now());
   let q = supabase.from("client_backlinks").select(SELECT).eq("scramble_user_id", clientId);
   if (linkId) q = q.eq("id", linkId);
   const { data } = await q.order("last_checked_at", { ascending: true, nullsFirst: true }).limit(60);
@@ -211,5 +213,8 @@ export async function checkDueLinks(supabase: SupabaseClient) {
     .or(`last_checked_at.is.null,last_checked_at.lt.${cutoff}`)
     .order("last_checked_at", { ascending: true, nullsFirst: true })
     .limit(150);
-  return runRows(supabase, (data ?? []) as Row[], Date.now() + 45_000);
+  // Paused clients are skipped until they're resumed
+  const paused = await pausedClientIds(supabase);
+  const due = ((data ?? []) as Row[]).filter((r) => !paused.has((r as unknown as { scramble_user_id: string }).scramble_user_id));
+  return runRows(supabase, due, Date.now() + 45_000);
 }

@@ -22,6 +22,7 @@ import { MONTHLY_BUDGET_USD, agentConfigured, spentThisMonth } from "../agent/ru
 import { auditFetch } from "../site-audit/fetch";
 import { clientHosts } from "./check";
 import { PROSPECT_KINDS, QUALITY, domainOf } from "./record";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 const RESEARCH_MODEL: AgentModel = "claude-sonnet-5-5";
 const DRAFT_MODEL: AgentModel = "claude-opus-5-5";
@@ -148,6 +149,7 @@ interface RawProspect {
 }
 
 export async function startResearch(clientId: string, by: string): Promise<{ runId: string; work: Promise<void> } | { error: string }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE };
   const blocked = await budgetError();
   if (blocked) return { error: blocked };
   const supabase = createAdminSupabaseClient();
@@ -340,6 +342,7 @@ Rules:
 - Use the contact's name only if it's given. Otherwise start with "Hello,".`;
 
 export async function draftPitch(clientId: string, prospectId: string, by: string): Promise<{ ok: true } | { error: string }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE };
   const blocked = await budgetError();
   if (blocked) return { error: blocked };
   const supabase = createAdminSupabaseClient();
