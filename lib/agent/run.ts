@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createAdminSupabaseClient } from "../supabase";
 import { AGENT_MODELS, AgentModel, DEFAULT_MODEL, costUsd } from "./models";
 import { OUTPUT_SCHEMAS, PROMPT_VERSION, SYSTEM_PROMPT, TaskType, buildInput, buildMessage } from "./tasks";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 export const MONTHLY_BUDGET_USD = Number(process.env.AGENT_MONTHLY_BUDGET_USD) || 25;
 
@@ -67,6 +68,7 @@ export async function startAgentTask(
   suggestionId?: string
 ): Promise<{ run: AgentRunRow; work: () => Promise<void> } | { error: string; status: number }> {
   if (!agentConfigured()) return { error: "The agent isn't set up yet (ANTHROPIC_API_KEY is missing in Vercel).", status: 503 };
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE, status: 423 };
   if (!(modelId in AGENT_MODELS)) return { error: "Unknown model", status: 400 };
   const model = (modelId || DEFAULT_MODEL) as AgentModel;
 

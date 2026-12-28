@@ -20,6 +20,7 @@ import { MONTHLY_BUDGET_USD, agentConfigured, spentThisMonth } from "../agent/ru
 import { GithubError, commentOnPullRequest, getFileText, listEditableFiles, parseRepo, putFile } from "../github";
 import { setDescription, setTitle, updateImageAlt, pathForUrl } from "./static-html";
 import { EDITABLE, applyEdits, planFeedback, proposeEdits } from "./free-edit";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 export interface ReviseResult {
   wordingChanged: number;
@@ -55,6 +56,7 @@ export async function reviseChange(runId: string, by: string, feedback: string):
   const supabase = createAdminSupabaseClient();
   const { data: run } = await supabase.from("agent_runs").select("id, scramble_user_id, task_type, model, input").eq("id", runId).single();
   if (!run) return { error: "Run not found", status: 404 };
+  if (await isClientPaused(run.scramble_user_id)) return { error: PAUSED_MESSAGE, status: 423 };
 
   const { data: allRows } = await supabase
     .from("site_changes")

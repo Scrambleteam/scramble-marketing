@@ -22,6 +22,8 @@ export interface AdminClient {
   meta_connected: boolean | null;
   subscription_status: string | null;
   current_period_end: string | null;
+  /** Paused or active (Manage clients; server-filled on the admin hub only) */
+  account_status?: "active" | "paused";
   /** When the first missed payment happened (server-filled, overdue clients only) */
   payment_failed_since?: string | null;
   /** Joined from client_workspace (one-to-one; may come back as an object or a one-item array) */

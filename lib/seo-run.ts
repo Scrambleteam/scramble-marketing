@@ -3,6 +3,7 @@
 import { createAdminSupabaseClient } from "./supabase";
 import { analyticsLandingPages, reportingPeriods, searchConsoleQueryRows } from "./google-agency";
 import { analyseEngagement, analyseSearch, SeoSuggestionDraft } from "./seo-analysis";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 export interface SeoRunResult {
   found: number;
@@ -10,6 +11,7 @@ export interface SeoRunResult {
 }
 
 export async function runSeoAnalysis(clientId: string): Promise<SeoRunResult | { error: string; status: number }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE, status: 423 };
   const supabase = createAdminSupabaseClient();
   const { data: client, error } = await supabase
     .from("scramble_users")

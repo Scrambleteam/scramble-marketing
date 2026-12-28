@@ -22,6 +22,7 @@ import { adsTotals, analyticsDailySessions, analyticsTotals, DailyPoint, searchC
 import { githubConfigured, listMergedPullRequests, parseRepo } from "../github";
 import { DIRECTORIES, LISTING_STATUSES } from "../backlinks/directories";
 import { ReportContent, ReportData, ReportMeasure, ReportQuery, ReportTrend, SOCIAL_PLATFORMS, monthLabel, monthPeriods } from "./types";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 const MODEL: AgentModel = "claude-opus-5-5";
 
@@ -358,6 +359,7 @@ async function draftContent(clientName: string, data: ReportData, facts: ReportF
 
 /** Re-reads the numbers and charts for a report and keeps the words and social numbers as they are. No agent call. */
 export async function refreshReportNumbers(clientId: string, reportId: string): Promise<{ data: ReportData } | { error: string; status: number }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE, status: 423 };
   const supabase = createAdminSupabaseClient();
   const [{ data: client }, { data: report }] = await Promise.all([
     supabase.from("scramble_users").select("id, company_name, site_url, analytics_property_id, ads_customer_id").eq("id", clientId).maybeSingle(),
@@ -373,6 +375,7 @@ export async function refreshReportNumbers(clientId: string, reportId: string): 
 }
 
 export async function generateMonthlyReport(clientId: string, month: string, by: string): Promise<{ id: string } | { error: string; status: number }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE, status: 423 };
   if (!agentConfigured()) return { error: "The agent isn't set up (no Anthropic key).", status: 503 };
   if ((await spentThisMonth()) >= MONTHLY_BUDGET_USD) return { error: `This month's agent budget ($${MONTHLY_BUDGET_USD}) is used up.`, status: 429 };
 

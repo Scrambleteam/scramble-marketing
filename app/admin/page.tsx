@@ -97,12 +97,15 @@ function ClientHub() {
       <style>{AGENCY_PANEL_STYLES}</style>
       <style>{hubStyles}</style>
 
-      <div style={{ marginBottom: 32 }}>
-        <div className="sc-eyebrow-admin">Client hub</div>
-        <h1 className="admin-title">Clients</h1>
-        <p className="admin-subtitle">
-          Everyone who has signed up and paid. Open a client to check their dashboard and manage their connections.
-        </p>
+      <div className="hub-head">
+        <div>
+          <div className="sc-eyebrow-admin">Client hub</div>
+          <h1 className="admin-title">Clients</h1>
+          <p className="admin-subtitle">
+            Everyone who has signed up and paid. Open a client to check their dashboard and manage their connections.
+          </p>
+        </div>
+        <Link href="/admin/manage-clients" className="hub-manage">Manage clients</Link>
       </div>
 
       <AgencyGooglePanel status={agency.status} onChange={agency.reload} />
@@ -170,6 +173,7 @@ function ClientHub() {
                 </div>
                 <div className="hub-badges">
                   <span className="badge plan">{planLabel(client.tier)}</span>
+                  {client.account_status === "paused" && <span className="badge warn">Paused</span>}
                   <span className={`badge ${billing.tone}`}>{billing.text}</span>
                   <span className={`badge ${(sites[client.id]?.mode ?? "not_set_up") === "not_set_up" ? "muted" : "good"}`}>
                     Website: {(sites[client.id]?.mode ?? "not_set_up") === "manual" ? "manual access" : (sites[client.id]?.mode ?? "not_set_up") === "connected" ? "connected" : "no access yet"}
@@ -225,6 +229,12 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: "go
 }
 
 const hubStyles = `
+  .hub-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 32px; }
+  .hub-manage {
+    display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none;
+    padding: 12px 22px; border-radius: 13px; font-size: 15px; font-weight: 700; color: white;
+    background: linear-gradient(135deg, #4a9eff 0%, #2d7fe0 100%); box-shadow: 0 8px 20px rgba(45, 127, 224, 0.25);
+  }
   .hub-inbox-banner {
     display: flex; justify-content: space-between; align-items: center; gap: 12px; text-decoration: none;
     margin-bottom: 20px; padding: 16px 20px; border-radius: 16px; font-size: 15px; color: #7a4d00;

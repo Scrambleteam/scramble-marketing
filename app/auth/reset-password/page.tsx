@@ -29,7 +29,8 @@ function ResetPasswordForm() {
     const refreshToken = params.get('refresh_token')
     const type = params.get('type')
 
-    if (accessToken && type === 'recovery') {
+    // 'invite' comes from the portal invite sent on Manage clients: same set-a-password step
+    if (accessToken && (type === 'recovery' || type === 'invite')) {
       supabase.auth.setSession({
         access_token: accessToken,
         refresh_token: refreshToken || ''

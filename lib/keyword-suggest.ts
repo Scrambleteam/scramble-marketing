@@ -9,6 +9,7 @@
 import { createAdminSupabaseClient } from "./supabase";
 import { callJson } from "./agent/call";
 import { normaliseKeyword } from "./keywords";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 const SCHEMA = {
   type: "object",
@@ -47,6 +48,7 @@ interface Suggestion {
 }
 
 export async function suggestKeywords(clientId: string): Promise<{ suggestions: Suggestion[] } | { error: string }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE };
   const supabase = createAdminSupabaseClient();
   const { data: audit } = await supabase
     .from("site_audits")

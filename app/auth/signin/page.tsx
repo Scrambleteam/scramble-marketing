@@ -24,7 +24,8 @@ export default function SigninPage() {
     });
 
     if (authError) {
-      setError(authError.message);
+      // Paused from Manage clients: the login is suspended until the team resumes it
+      setError(/banned/i.test(authError.message) ? "Your account is paused. Please contact the Scramble team." : authError.message);
       setLoading(false);
       return;
     }

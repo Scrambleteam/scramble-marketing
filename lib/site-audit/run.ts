@@ -9,6 +9,7 @@ import { createAdminSupabaseClient } from "../supabase";
 import { crawlSite } from "./crawl";
 import { Finding, buildFindings, summarise } from "./checks";
 import { logActivity } from "../activity";
+import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
 
 export interface AuditRunResult {
   auditId: string;
@@ -30,6 +31,7 @@ export function auditStartUrl(client: { website_domain: string | null; site_url:
 }
 
 export async function runSiteAudit(clientId: string, by: string, urlOverride?: string): Promise<AuditRunResult | { error: string; status: number }> {
+  if (await isClientPaused(clientId)) return { error: PAUSED_MESSAGE, status: 423 };
   const supabase = createAdminSupabaseClient();
   const { data: client } = await supabase.from("scramble_users").select("website_domain, site_url").eq("id", clientId).single();
   if (!client) return { error: "Client not found", status: 404 };
