@@ -6,24 +6,11 @@ import { TPS_RECHECK_DAYS, screeningOf, type RegisterStatus } from "@/lib/caller
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const PAGE = 50;
 const COLUMNS =
-  "id, business_name, town, category, phone, website, score, tier, tps_status, ctps_status, tps_checked_at, status, assigned_caller_id, last_called_at, callers(name)";
+  "id, business_name, town, category, phone, website, score, tier, tps_status, ctps_status, tps_checked_at, status, callback_at, assigned_caller_id, last_called_at, callers(name)";
 
-/**
- * GET /api/admin/callers/prospects
- *   ?tier=A|B|C|none  ?screen=needs (unchecked or over 28 days) | clear | listed
- *   ?status=open (default) | all  ?caller=<id>|unassigned  ?q=search  ?page=0
- * Admin only. INTERNAL. Tier A -> B -> C, then highest score first.
- */
-export async function GET(request: NextRequest) {
-  const admin = await getAdminUser(request);
-  if (!admin) return unauthorizedResponse("Admin access required");
-  const q = new URL(request.url).searchParams;
-  const supabase = createAdminSupabaseClient();
-  const cutoff = new Date(Date.now() - TPS_RECHECK_DAYS * 86_400_000).toISOString();
-  const page = Math.max(0, Number.parseInt(q.get("page") ?? "0", 10) || 0);
-
-  let query = supabase.from("caller_prospects").select(COLUMNS, { count: "exact" });
-
+/** The list filters, shared by the page view and "Select all" */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function applyFilters<Q extends { eq: any; is: any; or: any; neq: any; in: any; gte: any }>(query: Q, q: URLSearchParams, cutoff: string): Q {
   const tier = q.get("tier");
   if (tier === "A" || tier === "B" || tier === "C") query = query.eq("tier", tier);
   else if (tier === "none") query = query.is("tier", null);
@@ -46,6 +33,36 @@ export async function GET(request: NextRequest) {
 
   const search = (q.get("q") ?? "").trim().replace(/[%,()*]/g, " ").slice(0, 60);
   if (search) query = query.or(`business_name.ilike.%${search}%,town.ilike.%${search}%,phone.ilike.%${search}%`);
+  return query;
+}
+
+/**
+ * GET /api/admin/callers/prospects
+ *   ?tier=A|B|C|none  ?screen=needs (unchecked or over 28 days) | clear | listed
+ *   ?status=open (default) | all  ?caller=<id>|unassigned  ?q=search  ?page=0
+ *   ?idsOnly=1  every matching id (up to 5000), for "Select all"
+ * Admin only. INTERNAL. Tier A -> B -> C, then highest score first.
+ */
+export async function GET(request: NextRequest) {
+  const admin = await getAdminUser(request);
+  if (!admin) return unauthorizedResponse("Admin access required");
+  const q = new URL(request.url).searchParams;
+  const supabase = createAdminSupabaseClient();
+  const cutoff = new Date(Date.now() - TPS_RECHECK_DAYS * 86_400_000).toISOString();
+  const page = Math.max(0, Number.parseInt(q.get("page") ?? "0", 10) || 0);
+
+  let query = supabase.from("caller_prospects").select(COLUMNS, { count: "exact" });
+  query = applyFilters(query, q, cutoff);
+
+  // "Select all" for the current filter: every matching id, not just this page
+  if (q.get("idsOnly") === "1") {
+    const ids = await applyFilters(supabase.from("caller_prospects").select("id"), q, cutoff).limit(5000);
+    if (ids.error) {
+      console.error("[admin prospects ids]", ids.error);
+      return NextResponse.json({ error: "Failed to load" }, { status: 500 });
+    }
+    return NextResponse.json({ ids: (ids.data ?? []).map((r: { id: string }) => r.id) });
+  }
 
   const { data, error, count } = await query
     .order("tier", { ascending: true, nullsFirst: false })

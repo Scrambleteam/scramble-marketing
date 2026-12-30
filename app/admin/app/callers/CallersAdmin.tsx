@@ -352,6 +352,7 @@ interface ProspectRow {
   tier: Tier | null;
   tps_checked_at: string | null;
   status: string;
+  callback_at: string | null;
   screening: Screening;
   callers: One<{ name: string }>;
 }
@@ -381,6 +382,9 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [local, setLocal] = useState(0);
+  const [assign, setAssign] = useState<AssignRequest | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const usable = callers.filter((c) => c.status !== "disabled");
 
   useEffect(() => {
     let live = true;
@@ -416,6 +420,29 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
       return n;
     });
   const allOnPage = !!rows?.length && rows.every((r) => selected.has(r.id));
+
+  // Every prospect matching the current filters, across all pages
+  const selectAll = async () => {
+    const q = new URLSearchParams({ status, idsOnly: "1" });
+    if (tier) q.set("tier", tier);
+    if (screen) q.set("screen", screen);
+    if (caller) q.set("caller", caller);
+    if (query) q.set("q", query);
+    setBusy(true);
+    const res = await authFetch(`/api/admin/callers/prospects?${q}`);
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMessage(d.error || "Couldn’t select them.");
+    setSelected(new Set(d.ids));
+  };
+  const moveTo = (value: string) => {
+    if (!value || !selected.size) return;
+    setAssign({ kind: "move", ids: [...selected], to: value === "unassigned" ? null : value });
+  };
+  const afterAssign = () => {
+    setLocal((v) => v + 1);
+    onChange();
+  };
 
   const mark = async (ids: string[], action: "tps_clear" | "tps_listed") => {
     if (!ids.length) return;
@@ -475,9 +502,31 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
         <label>
           <input type="checkbox" checked={allOnPage} onChange={() => setSelected(allOnPage ? new Set() : new Set(rows?.map((r) => r.id)))} /> {selected.size ? `${selected.size} selected` : "Select page"}
         </label>
+        {total > (rows?.length ?? 0) && selected.size < total && (
+          <button className="ta-link" disabled={busy} onClick={selectAll}>Select all {total}</button>
+        )}
+        {selected.size > 0 && (
+          <button className="ta-link" disabled={busy} onClick={() => setSelected(new Set())}>Clear</button>
+        )}
+        <span className="ca-muted">{total} found</span>
+      </div>
+      <div className="ca-bulk ca-bulk-actions">
+        <select
+          className="ta-input ca-move"
+          value=""
+          disabled={busy || !selected.size}
+          onChange={(e) => moveTo(e.target.value)}
+          aria-label="Move selected prospects to"
+        >
+          <option value="">{selected.size ? `Move ${selected.size} to…` : "Move to… (tick some first)"}</option>
+          {usable.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}{c.status === "invited" ? " (invited)" : ""}</option>
+          ))}
+          <option value="unassigned">Unassigned</option>
+        </select>
+        <button className="ta-link" disabled={busy || !usable.length} onClick={() => setAssign({ kind: "split" })}>Split between callers</button>
         <button className="ta-link" disabled={busy || !selected.size} onClick={() => mark([...selected], "tps_clear")}>TPS/CTPS Cleared</button>
         <button className="ta-link danger" disabled={busy || !selected.size} onClick={() => mark([...selected], "tps_listed")}>TPS/CTPS Listed</button>
-        <span className="ca-muted">{total} found</span>
       </div>
       {message && <p className="ta-note" aria-live="polite">{message}</p>}
 
@@ -492,10 +541,11 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
               <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.business_name}`} />
               <span className={`ca-tier t${r.tier ?? "x"}`} title={r.tier ? TIER_LABEL[r.tier] : "No tier"}>{r.tier ?? "–"}</span>
               <div className="ca-prospect-body">
-                <strong>{r.business_name}</strong>
+                <button className="ca-name" onClick={() => setViewing(r.id)}>{r.business_name}</button>
                 <span className="ca-muted">
                   {[r.category, r.town, r.phone].filter(Boolean).join(" · ")}
                   {r.score !== null ? ` · score ${r.score}` : ""} · {one(r.callers)?.name ?? "unassigned"} · {STATUS_LABEL[r.status] ?? r.status}
+                  {r.status === "callback" && r.callback_at ? ` (${when(r.callback_at)})` : ""}
                 </span>
                 <span className={`ca-pill ${r.screening}`}>
                   {SCREENING_LABEL[r.screening]}
@@ -521,7 +571,394 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
           <button className="ta-link" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next →</button>
         </div>
       )}
+      {assign && <AssignSheet request={assign} callers={usable} onClose={() => setAssign(null)} onDone={afterAssign} />}
+      {viewing && <ProspectSheet id={viewing} onClose={() => setViewing(null)} />}
     </section>
+  );
+}
+
+// ─── Move or split prospects: confirm first, then show the result ──────────
+
+type AssignRequest = { kind: "move"; ids: string[]; to: string | null } | { kind: "split" };
+
+interface AssignPreview {
+  selected: number;
+  moving: number;
+  unchanged: number;
+  skippedLocked: number;
+  skippedNotFresh: number;
+  notFound?: number;
+  notEligible?: number;
+  callbacks: { id: string; business_name: string; callback_at: string; from: string }[];
+  counts: { id: string | null; name: string; before: number; after: number; tiersAfter?: Record<"A" | "B" | "C" | "none", number> }[];
+}
+interface AssignResult {
+  moved: number;
+  skippedLocked: number;
+  skippedNotFresh: number;
+  unchanged: number;
+  notFound: number;
+  callbacksMoved: number;
+  counts: { id: string | null; name: string; open: number }[];
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function AssignSheet({ request, callers, onClose, onDone }: { request: AssignRequest; callers: Caller[]; onClose: () => void; onDone: () => void }) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(callers.map((c) => c.id)));
+  const [preview, setPreview] = useState<AssignPreview | null>(null);
+  const [result, setResult] = useState<AssignResult | null>(null);
+  const [busy, setBusy] = useState(request.kind === "move");
+  const [error, setError] = useState("");
+
+  const body = useCallback(
+    (confirm?: number) =>
+      JSON.stringify(
+        request.kind === "move"
+          ? { kind: "move", ids: request.ids, to: request.to, confirm: confirm === undefined ? undefined : { moving: confirm } }
+          : { kind: "split", callers: [...picked], confirm: confirm === undefined ? undefined : { moving: confirm } }
+      ),
+    [request, picked]
+  );
+
+  const check = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    const res = await authFetch("/api/admin/callers/assign", { method: "POST", body: body() });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setError(d.error || "Couldn’t work that out.");
+    setPreview(d.preview);
+  }, [body]);
+
+  // A move previews straight away; a split waits for the callers to be ticked
+  useEffect(() => {
+    if (request.kind !== "move") return;
+    let live = true;
+    authFetch("/api/admin/callers/assign", { method: "POST", body: body() })
+      .then(async (res) => ({ ok: res.ok, d: await res.json().catch(() => ({})) }))
+      .then(({ ok, d }) => {
+        if (!live) return;
+        setBusy(false);
+        if (!ok) setError(d.error || "Couldn’t work that out.");
+        else setPreview(d.preview);
+      });
+    return () => {
+      live = false;
+    };
+  }, [request, body]);
+
+  const confirm = async () => {
+    if (!preview) return;
+    setBusy(true);
+    setError("");
+    const res = await authFetch("/api/admin/callers/assign", { method: "POST", body: body(preview.moving) });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.status === 409 && d.preview) {
+      setPreview(d.preview);
+      return setError(d.error);
+    }
+    if (!res.ok) return setError(d.error || "Couldn’t move them. Nothing was changed.");
+    setResult(d.result);
+    onDone();
+  };
+
+  const target = request.kind === "move" ? (request.to ? callers.find((c) => c.id === request.to)?.name ?? "that caller" : "Unassigned") : "";
+  const pickedNames = callers.filter((c) => picked.has(c.id)).map((c) => c.name);
+  const title = result
+    ? "Done"
+    : request.kind === "move"
+      ? `Move to ${target}`
+      : "Split between callers";
+
+  return (
+    <div className="ta-sheet-backdrop" onClick={onClose}>
+      <div className="ta-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="ta-sheet-grip" />
+        <h2 className="ta-card-title">{title}</h2>
+
+        {result ? (
+          <>
+            <p className="ca-done">✓ Moved {plural(result.moved, "prospect")}.</p>
+            <ul className="ca-notes">
+              {result.callbacksMoved > 0 && <li>{plural(result.callbacksMoved, "callback")} moved with {result.callbacksMoved === 1 ? "its prospect" : "their prospects"}.</li>}
+              {result.skippedLocked > 0 && <li>{result.skippedLocked} skipped: signed, booked or with a commission.</li>}
+              {result.skippedNotFresh > 0 && <li>{result.skippedNotFresh} skipped: called since you checked.</li>}
+              {result.unchanged > 0 && <li>{result.unchanged} stayed with the caller who already had them.</li>}
+            </ul>
+            <table className="ca-table">
+              <thead><tr><th>Caller</th><th>Still to call now</th></tr></thead>
+              <tbody>{result.counts.map((c) => <tr key={c.id ?? "none"}><td>{c.name}</td><td>{c.open}</td></tr>)}</tbody>
+            </table>
+            <button className="ta-btn" onClick={onClose}>Close</button>
+          </>
+        ) : (
+          <>
+            {request.kind === "split" && (
+              <>
+                <p className="ca-muted">
+                  Shares out every prospect that’s still <b>new with no calls logged</b>, evenly, with the A, B and C tiers spread fairly. Anything already rung, on a callback, booked, signed or Do Not Call stays where it is.
+                </p>
+                <fieldset className="ca-pick">
+                  <legend>Include</legend>
+                  {callers.map((c) => (
+                    <label key={c.id}>
+                      <input
+                        type="checkbox"
+                        checked={picked.has(c.id)}
+                        onChange={() => {
+                          setPreview(null);
+                          setPicked((s) => {
+                            const n = new Set(s);
+                            if (n.has(c.id)) n.delete(c.id);
+                            else n.add(c.id);
+                            return n;
+                          });
+                        }}
+                      />
+                      {c.name}{c.status === "invited" ? " (invited)" : ""}
+                    </label>
+                  ))}
+                </fieldset>
+                {!preview && (
+                  <button className="ta-btn" disabled={busy || !picked.size} onClick={check}>
+                    {busy ? "Working it out…" : picked.size ? `Check the split for ${pickedNames.join(", ")}` : "Tick at least one caller"}
+                  </button>
+                )}
+              </>
+            )}
+
+            {busy && !preview && request.kind === "move" && <p className="ta-note">Working it out…</p>}
+
+            {preview && (
+              <>
+                <p className="ca-headline">
+                  {preview.moving
+                    ? request.kind === "move"
+                      ? `${plural(preview.moving, "prospect")} will move to ${target}.`
+                      : `${plural(preview.moving, "prospect")} will move.`
+                    : "Nothing would move."}
+                </p>
+                <ul className="ca-notes">
+                  {preview.skippedLocked > 0 && <li>{preview.skippedLocked} skipped: signed, booked or with a commission.</li>}
+                  {preview.unchanged > 0 && <li>{preview.unchanged} {request.kind === "move" ? `already with ${target}` : "stay with the caller who has them"}.</li>}
+                  {!!preview.notFound && <li>{preview.notFound} no longer exist.</li>}
+                  {!!preview.notEligible && <li>{preview.notEligible} not included: already rung, on a callback, booked, signed or Do Not Call.</li>}
+                </ul>
+                {preview.callbacks.length > 0 && (
+                  <div className="ca-warn" role="alert">
+                    <b>⚠ {plural(preview.callbacks.length, "callback")} due. {preview.callbacks.length === 1 ? "It moves" : "They move"} with the prospect, so the new caller makes the call:</b>
+                    <ul>
+                      {preview.callbacks.slice(0, 8).map((c) => (
+                        <li key={c.id}>{c.business_name}: {when(c.callback_at)} (from {c.from})</li>
+                      ))}
+                      {preview.callbacks.length > 8 && <li>and {preview.callbacks.length - 8} more</li>}
+                    </ul>
+                  </div>
+                )}
+                <table className="ca-table">
+                  <thead><tr><th>Caller</th><th>Now</th><th>After</th><th>A / B / C</th></tr></thead>
+                  <tbody>
+                    {preview.counts
+                      .filter((c) => c.before || c.after)
+                      .map((c) => (
+                        <tr key={c.id ?? "none"} className={c.after !== c.before ? "changed" : ""}>
+                          <td>{c.name}</td>
+                          <td>{c.before}</td>
+                          <td><b>{c.after}</b></td>
+                          <td className="ca-muted">{c.tiersAfter ? `${c.tiersAfter.A} / ${c.tiersAfter.B} / ${c.tiersAfter.C}` : ""}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                <p className="ca-muted">Counts are prospects still to call. Status, notes, call history and TPS/CTPS results stay with each prospect; past calls stay credited to whoever made them.</p>
+                <div className="ca-sheet-actions">
+                  <button className="ta-link" onClick={onClose}>Cancel</button>
+                  <button className="ta-btn" disabled={busy || !preview.moving} onClick={confirm}>
+                    {busy ? "Moving…" : preview.moving ? `Confirm: move ${preview.moving}` : "Nothing to move"}
+                  </button>
+                </div>
+              </>
+            )}
+            {error && <p className="ta-error" aria-live="polite">{error}</p>}
+            {!preview && <button className="ta-link" onClick={onClose}>Cancel</button>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── One prospect in full ───────────────────────────────────────────────────
+
+interface ProspectDetail {
+  prospect: {
+    id: string;
+    created_at: string;
+    business_name: string;
+    contact_name: string | null;
+    town: string | null;
+    category: string | null;
+    address: string | null;
+    phone: string | null;
+    email: string | null;
+    website: string | null;
+    google_profile_url: string | null;
+    legal_form: string | null;
+    pecr_flag: string | null;
+    score: number | null;
+    tier: Tier | null;
+    score_seo: number | null;
+    score_content: number | null;
+    score_outreach: number | null;
+    score_ads: number | null;
+    fit_reason: string | null;
+    evidence_notes: string | null;
+    hook: string | null;
+    date_checked: string | null;
+    tps_status: string;
+    ctps_status: string;
+    tps_checked_at: string | null;
+    status: string;
+    callback_at: string | null;
+    last_called_at: string | null;
+    call_count: number;
+    dnc_reason: string | null;
+    import_batch: string | null;
+    screening: Screening;
+    callers: One<{ name: string; status: string }>;
+  };
+  calls: { id: string; created_at: string; outcome: string; callback_at: string | null; note: string | null; callers: One<{ name: string }> }[];
+  bookings: { id: string; owner: string; slot_start: string; status: string; callers: One<{ name: string }> }[];
+  commission: { id: string; status: string; amount_pence: number; attribution_ends_at: string; callers: One<{ name: string }> } | null;
+  moves: { id: string; created_at: string; kind: string; from_caller_name: string | null; to_caller_name: string | null; had_callback: boolean; moved_by: string }[];
+}
+
+const REGISTER = { unchecked: "Not checked", clear: "Clear", listed: "Listed" } as Record<string, string>;
+const safeHref = (url: string | null) => (url && /^https?:\/\//i.test(url) ? url : url ? `https://${url}` : null);
+
+function ProspectSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const [data, setData] = useState<ProspectDetail | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    authFetch(`/api/admin/callers/prospects/${id}`)
+      .then(async (r) => ({ ok: r.ok, d: await r.json().catch(() => ({})) }))
+      .then(({ ok, d }) => {
+        if (!live) return;
+        if (ok) setData(d);
+        else setError(d.error || "Couldn’t load that prospect.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  const p = data?.prospect;
+  const site = safeHref(p?.website ?? null);
+  const gbp = safeHref(p?.google_profile_url ?? null);
+  return (
+    <div className="ta-sheet-backdrop" onClick={onClose}>
+      <div className="ta-sheet ca-detail" role="dialog" aria-label={p?.business_name ?? "Prospect"} onClick={(e) => e.stopPropagation()}>
+        <div className="ta-sheet-grip" />
+        {error && <p className="ta-error">{error}</p>}
+        {!p ? (
+          !error && <p className="ta-note">Loading…</p>
+        ) : (
+          <>
+            <div className="ca-detail-top">
+              <span className={`ca-tier t${p.tier ?? "x"}`}>{p.tier ?? "–"}</span>
+              <div>
+                <h2 className="ta-card-title">{p.business_name}</h2>
+                <span className="ca-muted">{[p.category, p.town].filter(Boolean).join(" · ")}</span>
+              </div>
+            </div>
+            <div className="ca-facts">
+              <span>With <b>{one(p.callers)?.name ?? "nobody (unassigned)"}</b></span>
+              <span>Status <b>{STATUS_LABEL[p.status] ?? p.status}</b>{p.status === "callback" && p.callback_at ? ` · ${when(p.callback_at)}` : ""}</span>
+              <span>{plural(p.call_count, "call")}{p.last_called_at ? `, last ${when(p.last_called_at)}` : ""}</span>
+              {p.score !== null && <span>Score <b>{p.score}</b>{p.tier ? ` · ${TIER_LABEL[p.tier]}` : ""}</span>}
+            </div>
+
+            <section className="ca-sec">
+              <h3>Contact</h3>
+              {p.contact_name && <p>{p.contact_name}</p>}
+              {p.phone ? <p><a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></p> : <p className="ca-muted">No phone number</p>}
+              {p.email && <p>{p.email}</p>}
+              {p.address && <p className="ca-muted">{p.address}</p>}
+              <p className="ca-links">
+                {site && <a href={site} target="_blank" rel="noopener noreferrer">Website ↗</a>}
+                {gbp && <a href={gbp} target="_blank" rel="noopener noreferrer">Google profile ↗</a>}
+              </p>
+            </section>
+
+            <section className="ca-sec">
+              <h3>Opt-out check (TPS / CTPS)</h3>
+              <span className={`ca-pill ${p.screening}`}>{SCREENING_LABEL[p.screening]}{p.tps_checked_at && p.screening !== "needs_check" ? ` (${date(p.tps_checked_at)})` : ""}</span>
+              <p className="ca-muted">TPS: {REGISTER[p.tps_status] ?? p.tps_status} · CTPS: {REGISTER[p.ctps_status] ?? p.ctps_status}</p>
+              {p.dnc_reason && <p className="ca-muted">Do Not Call: {p.dnc_reason}</p>}
+              {(p.pecr_flag || p.legal_form) && <p className="ca-muted">{[p.legal_form && `Legal form: ${p.legal_form}`, p.pecr_flag && `PECR: ${p.pecr_flag}`].filter(Boolean).join(" · ")}</p>}
+            </section>
+
+            {(p.fit_reason || p.evidence_notes || p.hook) && (
+              <section className="ca-sec">
+                <h3>Why they’re a fit</h3>
+                {p.fit_reason && <p>{p.fit_reason}</p>}
+                {p.hook && <p><b>Opener:</b> {p.hook}</p>}
+                {p.evidence_notes && <><h4>Evidence notes</h4><p className="ca-pre">{p.evidence_notes}</p></>}
+                {[p.score_seo, p.score_content, p.score_outreach, p.score_ads].some((x) => x !== null) && (
+                  <p className="ca-muted">SEO {p.score_seo ?? "–"} · Content {p.score_content ?? "–"} · Outreach {p.score_outreach ?? "–"} · Ads {p.score_ads ?? "–"}</p>
+                )}
+                {p.date_checked && <p className="ca-muted">Researched {p.date_checked}</p>}
+              </section>
+            )}
+
+            <section className="ca-sec">
+              <h3>Call history</h3>
+              {data.calls.length === 0 ? (
+                <p className="ca-muted">Not called yet.</p>
+              ) : (
+                <ul className="ca-history">
+                  {data.calls.map((c) => (
+                    <li key={c.id}>
+                      <b>{OUTCOME_LABEL[c.outcome] ?? c.outcome}</b> · {one(c.callers)?.name ?? "removed caller"} · {when(c.created_at)}
+                      {c.callback_at && <span className="ca-muted"> · callback {when(c.callback_at)}</span>}
+                      {c.note && <p className="ca-muted">“{c.note}”</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {(data.bookings.length > 0 || data.commission) && (
+              <section className="ca-sec">
+                <h3>Bookings and commission</h3>
+                {data.bookings.map((b) => (
+                  <p key={b.id}>Discovery call with {b.owner}, {when(b.slot_start)} · booked by {one(b.callers)?.name ?? "removed caller"}{b.status === "cancelled" ? " (cancelled)" : ""}</p>
+                ))}
+                {data.commission && <p>Commission {pounds(data.commission.amount_pence)} for {one(data.commission.callers)?.name ?? "removed caller"} · {data.commission.status}</p>}
+              </section>
+            )}
+
+            {data.moves.length > 0 && (
+              <section className="ca-sec">
+                <h3>Moves</h3>
+                <ul className="ca-history">
+                  {data.moves.map((m) => (
+                    <li key={m.id}>
+                      {m.from_caller_name ?? "Unassigned"} → <b>{m.to_caller_name ?? "Unassigned"}</b> · {m.kind === "split" ? "split" : "moved"} by {m.moved_by} · {when(m.created_at)}
+                      {m.had_callback && <span className="ca-muted"> · callback went with it</span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <button className="ta-btn" onClick={onClose}>Close</button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -773,7 +1210,41 @@ const adminStyles = `
   .ca-row { border-bottom: 1px solid rgba(122,178,255,0.18); padding-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: flex-start; }
   .ca-row:last-child { border-bottom: none; }
   .ca-comm .ca-actions { flex-basis: 100%; }
+  .ca-bulk-actions { border-top: none; padding-top: 0; }
+  .ca-move { flex: 1 1 200px; min-height: 44px; font-size: 14px; padding: 0 10px; }
+  .ca-name { all: unset; cursor: pointer; font-weight: 800; color: #16243a; text-decoration: underline; text-decoration-color: rgba(45,127,224,0.35); text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .ca-name:hover, .ca-name:focus-visible { color: #2d7fe0; }
+  .ca-name:focus-visible { outline: 2px solid #2d7fe0; outline-offset: 2px; border-radius: 4px; }
+  .ca-pick { border: 1px solid rgba(122,178,255,0.3); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; margin: 0; }
+  .ca-pick legend { font-size: 13px; font-weight: 800; color: #4a5a72; padding: 0 4px; }
+  .ca-pick label { display: flex; gap: 10px; align-items: center; min-height: 40px; font-weight: 700; }
+  .ca-pick input { width: 20px; height: 20px; accent-color: #2d7fe0; }
+  .ca-headline { margin: 0; font-size: 17px; font-weight: 800; color: #16243a; }
+  .ca-done { margin: 0; font-size: 18px; font-weight: 800; color: #17653a; }
+  .ca-notes { margin: 0; padding-left: 18px; font-size: 14px; color: #4a5a72; display: flex; flex-direction: column; gap: 2px; }
+  .ca-notes:empty { display: none; }
+  .ca-warn { background: #fdf0d5; color: #6b4600; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .ca-warn ul { margin: 6px 0 0; padding-left: 18px; }
+  .ca-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .ca-table th { text-align: left; font-size: 12px; color: #5a6b82; font-weight: 800; padding: 4px 6px; border-bottom: 1px solid rgba(122,178,255,0.3); }
+  .ca-table td { padding: 7px 6px; border-bottom: 1px solid rgba(122,178,255,0.15); }
+  .ca-table tr.changed td:first-child { font-weight: 800; }
+  .ca-sheet-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .ca-sheet-actions .ta-btn { flex: 1; max-width: 280px; }
+  .ca-detail-top { display: flex; gap: 12px; align-items: flex-start; }
+  .ca-detail-top h2 { margin: 0; overflow-wrap: anywhere; }
+  .ca-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: #4a5a72; }
+  .ca-facts b { color: #16243a; }
+  .ca-sec { border-top: 1px solid rgba(122,178,255,0.25); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .ca-sec h3 { margin: 0 0 2px; font-size: 14px; color: #16243a; }
+  .ca-sec h4 { margin: 6px 0 0; font-size: 13px; color: #4a5a72; }
+  .ca-sec p { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .ca-sec a { color: #2d7fe0; font-weight: 700; }
+  .ca-links { display: flex; gap: 14px; }
+  .ca-pre { white-space: pre-wrap; }
+  .ca-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
   @media (max-width: 480px) {
     .ca-window { grid-template-columns: 1fr 1fr; }
+    .ca-table th:last-child, .ca-table td:last-child { white-space: nowrap; }
   }
 `;
