@@ -3,6 +3,7 @@
  * INTERNAL: nothing here is ever shown on client portals or reports.
  */
 
+import { ACCEPT_INVITE_URL } from "./invite-links";
 import { NextRequest } from "next/server";
 import { createAdminSupabaseClient } from "./supabase";
 import { getRequestUser, isCallerUser } from "./api-auth";
@@ -27,9 +28,10 @@ export interface CallerRow {
 }
 
 /** Where invite and set-password emails send callers */
-export function callerRedirect(request: NextRequest): string {
-  const base = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
-  return `${base.replace(/\/$/, "")}/admin/app/caller?setup=1`;
+/** Caller invites and set-password emails land on the shared accept-invite page, which then opens the caller app */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function callerRedirect(_request?: NextRequest): string {
+  return ACCEPT_INVITE_URL;
 }
 
 /** The signed-in caller, or null. Admins and clients are never callers. */

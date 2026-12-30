@@ -28,6 +28,16 @@ export async function GET(request: NextRequest) {
     console.error("[admin client-accounts GET]", clients.error);
     return NextResponse.json({ error: "Couldn't load clients" }, { status: 500 });
   }
+  // Has each portal login been accepted yet? (decides "Send" vs "Resend invite")
+  const accepted = new Map<string, boolean>();
+  await Promise.all(
+    (clients.data ?? [])
+      .filter((c) => c.auth_user_id)
+      .map(async (c) => {
+        const { data } = await supabase.auth.admin.getUserById(c.auth_user_id as string);
+        accepted.set(c.auth_user_id as string, !!(data?.user?.last_sign_in_at || data?.user?.email_confirmed_at));
+      })
+  );
   return NextResponse.json({
     clients: (clients.data ?? []).map(({ auth_user_id, client_accounts, ...c }) => {
       const a = (Array.isArray(client_accounts) ? client_accounts[0] : client_accounts) as
@@ -40,6 +50,7 @@ export async function GET(request: NextRequest) {
         paused_by: a?.paused_by ?? null,
         invited_at: a?.invited_at ?? null,
         has_login: !!auth_user_id,
+        login_accepted: auth_user_id ? accepted.get(auth_user_id) ?? false : false,
       };
     }),
     log: log.data ?? [],
