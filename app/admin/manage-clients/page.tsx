@@ -21,6 +21,7 @@ interface Row {
   paused_by: string | null;
   invited_at: string | null;
   has_login: boolean;
+  login_accepted: boolean;
 }
 interface LogEntry {
   id: string;
@@ -76,7 +77,7 @@ function ManageClients() {
 
   const act = async (row: Row, action: "pause" | "resume" | "invite") => {
     if (action === "pause" && !confirm(`Pause ${row.company_name}? Their data is kept, but they can’t use the portal and agents, reports and scheduled checks skip them until you resume.`)) return;
-    if (action === "invite" && !confirm(`Email a portal invite to ${row.email}?`)) return;
+    if (action === "invite" && !confirm(`${row.has_login ? "Send a fresh portal invite" : "Email a portal invite"} to ${row.email}?${row.has_login ? " The old link will stop working." : ""}`)) return;
     setBusy(row.id);
     setNotice("");
     setError("");
@@ -86,7 +87,7 @@ function ManageClients() {
     if (!res.ok) return setError(d.error || "Couldn’t save that.");
     setNotice(
       d.warning ||
-        (action === "pause" ? `✓ ${row.company_name} is paused.` : action === "resume" ? `✓ ${row.company_name} is active again.` : `✓ Portal invite sent to ${row.email}.`)
+        (action === "pause" ? `✓ ${row.company_name} is paused.` : action === "resume" ? `✓ ${row.company_name} is active again.` : `✓ ${row.has_login ? "New portal invite" : "Portal invite"} sent to ${row.email}.`)
     );
     reload();
   };
@@ -126,7 +127,7 @@ function ManageClients() {
                       <span className={`badge ${r.status === "paused" ? "warn" : "good"}`}>{r.status === "paused" ? "Paused" : "Active"}</span>
                       <span className="badge plan">{planLabel(r.tier)}</span>
                       <span className={`badge ${billing.tone}`}>Billing: {billing.text}</span>
-                      <span className="badge muted">{r.has_login ? (r.invited_at ? `Invited ${date(r.invited_at)}` : "Has portal login") : "No portal login yet"}</span>
+                      <span className="badge muted">{!r.has_login ? "No portal login yet" : r.login_accepted ? "Portal login set up" : r.invited_at ? `Invited ${date(r.invited_at)}, not accepted yet` : "Invite not accepted yet"}</span>
                     </div>
                     {r.status === "paused" && r.paused_at && (
                       <div className="mc-note">Paused {date(r.paused_at)}{r.paused_by ? ` by ${r.paused_by}` : ""}</div>
@@ -134,8 +135,8 @@ function ManageClients() {
                   </div>
                 </Link>
                 <div className="mc-actions">
-                  {!r.has_login && r.status === "active" && (
-                    <button className="mc-btn" disabled={busy === r.id} onClick={() => act(r, "invite")}>Send portal invite</button>
+                  {!r.login_accepted && r.status === "active" && (
+                    <button className="mc-btn" disabled={busy === r.id} onClick={() => act(r, "invite")}>{r.has_login ? "Resend invite" : "Send portal invite"}</button>
                   )}
                   {r.status === "paused" ? (
                     <button className="mc-btn" disabled={busy === r.id} onClick={() => act(r, "resume")}>Resume</button>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase";
 import { getAdminUser, unauthorizedResponse } from "@/lib/api-auth";
 import { deleteClient, deletePreview, logClientAction, setLoginBanned } from "@/lib/client-accounts";
+import { ACCEPT_INVITE_URL } from "@/lib/invite-links";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 type Ctx = { params: Promise<{ clientId: string }> };
@@ -65,21 +66,24 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
   if (body.action === "invite") {
     if (paused) return NextResponse.json({ error: "Resume this client before inviting them" }, { status: 409 });
-    if (c.auth_user_id) return NextResponse.json({ error: "This client already has a portal login. They can use “Forgot password” on the sign-in page." }, { status: 409 });
-    const { data, error } = await supabase.auth.admin.inviteUserByEmail(c.email, {
-      redirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? "https://www.scramblemarketing.co.uk"}/auth/reset-password`,
-    });
+    // Already has a login: only re-send if they never accepted the first invite
+    if (c.auth_user_id) {
+      const { data: existing } = await supabase.auth.admin.getUserById(c.auth_user_id);
+      if (existing?.user?.last_sign_in_at || existing?.user?.email_confirmed_at)
+        return NextResponse.json({ error: "This client has already set up their login. They can use “Forgot password” on the sign-in page." }, { status: 409 });
+    }
+    const { data, error } = await supabase.auth.admin.inviteUserByEmail(c.email, { redirectTo: ACCEPT_INVITE_URL });
     if (error || !data.user) {
       console.error("[admin client-accounts invite]", error?.message);
       const taken = /already|registered|exists/i.test(error?.message ?? "");
       return NextResponse.json({ error: taken ? "That email already has a login on the platform" : "Couldn't send the invite" }, { status: taken ? 409 : 500 });
     }
     await Promise.all([
-      supabase.from("scramble_users").update({ auth_user_id: data.user.id, updated_at: now }).eq("id", c.id),
+      c.auth_user_id === data.user.id ? null : supabase.from("scramble_users").update({ auth_user_id: data.user.id, updated_at: now }).eq("id", c.id),
       supabase.from("client_accounts").upsert({ scramble_user_id: c.id, invited_at: now, invited_by: actor, updated_at: now }, { onConflict: "scramble_user_id" }),
     ]);
-    await logClientAction(supabase, { clientId: c.id, businessName: c.company_name, action: "invited", actor });
-    return NextResponse.json({ ok: true });
+    await logClientAction(supabase, { clientId: c.id, businessName: c.company_name, action: "invited", actor, detail: c.auth_user_id ? { resent: true } : undefined });
+    return NextResponse.json({ ok: true, resent: !!c.auth_user_id });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

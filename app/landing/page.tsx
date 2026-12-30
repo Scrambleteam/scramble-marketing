@@ -4,6 +4,7 @@ import Link from "next/link";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { CONTACT, PublicFooter, PublicNav, PUBLIC_CHROME_STYLES } from "@/components/PublicSiteChrome";
 import MotionRoot from "@/components/site/MotionRoot";
+import AuthLinkForwarder from "@/components/AuthLinkForwarder";
 
 /* ═══════════════════════════════════════════════════════════════
    SCRAMBLE — Homepage
@@ -23,6 +24,7 @@ type Vars = CSSProperties & Record<`--${string}`, string | number>;
 export default function LandingPage() {
   return (
     <div className="sc-root home">
+      <AuthLinkForwarder />
       <style>{SCRAMBLE_THEME}</style>
       <style>{PUBLIC_CHROME_STYLES}</style>
       <style>{homeStyles}</style>
