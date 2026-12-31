@@ -31,8 +31,11 @@ export async function POST(request: NextRequest) {
     .select("id, status, call_count, assigned_caller_id, tps_status, ctps_status, tps_checked_at")
     .eq("id", prospectId)
     .maybeSingle();
-  if (!p || p.assigned_caller_id !== caller.id) return NextResponse.json({ error: "That business isn't on your list" }, { status: 404 });
-  if (["dnc", "booked", "signed"].includes(p.status)) return NextResponse.json({ error: "That business has already been dealt with" }, { status: 409 });
+  // Shared prospects (no single caller) can be worked by any caller
+  if (!p || (p.assigned_caller_id && p.assigned_caller_id !== caller.id))
+    return NextResponse.json({ error: "That business isn't on your list" }, { status: 404 });
+  if (["dnc", "booked", "signed"].includes(p.status))
+    return NextResponse.json({ error: "That business has already been dealt with (someone may have just updated it)" }, { status: 409 });
 
   const nowIso = new Date().toISOString();
 

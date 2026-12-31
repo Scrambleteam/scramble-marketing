@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
   // Fresh counts after the move, for the result screen
   const { data: after } = await supabase.from("caller_prospects").select("assigned_caller_id, status, tps_status, ctps_status").limit(20000);
   const open = (after ?? []).filter((r) => ["new", "no_answer", "callback"].includes(r.status) && r.tps_status !== "listed" && r.ctps_status !== "listed");
-  const counts = [...callers.map((c) => ({ id: c.id as string | null, name: c.name })), { id: null, name: "Unassigned" }].map((c) => ({
+  const counts = [...callers.map((c) => ({ id: c.id as string | null, name: c.name })), { id: null, name: "Shared (all callers)" }].map((c) => ({
     ...c,
     open: open.filter((r) => r.assigned_caller_id === c.id).length,
   }));
