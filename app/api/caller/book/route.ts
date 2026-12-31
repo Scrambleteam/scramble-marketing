@@ -36,7 +36,9 @@ export async function POST(request: NextRequest) {
     .select("id, business_name, contact_name, phone, status, call_count, assigned_caller_id, tps_status, ctps_status, tps_checked_at")
     .eq("id", prospectId)
     .maybeSingle();
-  if (!p || p.assigned_caller_id !== caller.id) return NextResponse.json({ error: "That business isn't on your list" }, { status: 404 });
+  // Shared prospects (no single caller) can be worked by any caller
+  if (!p || (p.assigned_caller_id && p.assigned_caller_id !== caller.id))
+    return NextResponse.json({ error: "That business isn't on your list" }, { status: 404 });
   if (["dnc", "booked", "signed"].includes(p.status)) return NextResponse.json({ error: "That business has already been dealt with" }, { status: 409 });
   if (screeningOf(p as { tps_status: RegisterStatus; ctps_status: RegisterStatus; tps_checked_at: string | null }, Date.now()) !== "clear")
     return NextResponse.json({ error: "Screen this number on TPS/CTPS before calling" }, { status: 409 });
@@ -60,7 +62,11 @@ export async function POST(request: NextRequest) {
     .select("id")
     .single();
   if (bookError || !booking) {
-    if (bookError?.code === "23505") return NextResponse.json({ error: "Sorry, that slot has just gone. Pick another." }, { status: 409 });
+    if (bookError?.code === "23505")
+      return NextResponse.json(
+        { error: bookError.message.includes("prospect") ? "Someone has just booked this business." : "Sorry, that slot has just gone. Pick another." },
+        { status: 409 }
+      );
     console.error("[caller book] insert", bookError);
     return NextResponse.json({ error: "Couldn't book that. Try again." }, { status: 500 });
   }

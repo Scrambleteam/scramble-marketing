@@ -184,7 +184,7 @@ function CallersCard({ callers, onChange }: { callers: Caller[]; onChange: () =>
   };
 
   const act = async (c: Caller, action: "resend" | "disable" | "enable") => {
-    if (action === "disable" && !confirm(`Switch off ${c.name}’s access? Their unfinished prospects go back to the unassigned pool.`)) return;
+    if (action === "disable" && !confirm(`Switch off ${c.name}’s access? Their unfinished prospects go back to the shared list.`)) return;
     setBusy(c.id + action);
     setMessage("");
     const res = await authFetch(`/api/admin/callers/${c.id}`, { method: "PATCH", body: JSON.stringify({ action }) });
@@ -266,7 +266,7 @@ function CallersCard({ callers, onChange }: { callers: Caller[]; onChange: () =>
 function ImportCard({ callers, prospects, onChange }: { callers: Caller[]; prospects: Overview["prospects"]; onChange: () => void }) {
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
-  const [assign, setAssign] = useState("split");
+  const [assign, setAssign] = useState("none");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const active = callers.filter((c) => c.status !== "disabled");
@@ -322,18 +322,15 @@ function ImportCard({ callers, prospects, onChange }: { callers: Caller[]; prosp
       <label className="ta-field">
         Give the new businesses to
         <select className="ta-input" value={assign} onChange={(e) => setAssign(e.target.value)}>
-          <option value="split">Split between the callers</option>
+          <option value="none">Shared with all callers</option>
+          <option value="split">Split between the callers (each gets their own)</option>
           {active.map((x) => (
             <option key={x.id} value={x.id}>{x.name} only</option>
           ))}
-          <option value="none">Nobody yet (unassigned pool)</option>
         </select>
       </label>
       <div className="ta-card-actions">
         <button className="ta-btn primary" disabled={!csv || busy} onClick={() => run({ csv, assign })}>{busy ? "Importing…" : fileName ? `Import ${fileName}` : "Import"}</button>
-        {prospects.unassigned > 0 && active.length > 0 && (
-          <button className="ta-btn" disabled={busy} onClick={() => run({ assignUnassigned: true })}>Share out {prospects.unassigned} unassigned</button>
-        )}
       </div>
       {message && <p className="ta-note" aria-live="polite">{message}</p>}
     </section>
@@ -485,7 +482,7 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
         <select className="ta-input" value={caller} onChange={(e) => filter(() => setCaller(e.target.value))} aria-label="Caller">
           <option value="">Any caller</option>
           {callers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          <option value="unassigned">Unassigned</option>
+          <option value="unassigned">Shared (all callers)</option>
         </select>
         <form
           className="ca-search"
@@ -522,7 +519,7 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
           {usable.map((c) => (
             <option key={c.id} value={c.id}>{c.name}{c.status === "invited" ? " (invited)" : ""}</option>
           ))}
-          <option value="unassigned">Unassigned</option>
+          <option value="unassigned">Shared (all callers)</option>
         </select>
         <button className="ta-link" disabled={busy || !usable.length} onClick={() => setAssign({ kind: "split" })}>Split between callers</button>
         <button className="ta-link" disabled={busy || !selected.size} onClick={() => mark([...selected], "tps_clear")}>TPS/CTPS Cleared</button>
@@ -544,7 +541,7 @@ function ProspectsCard({ callers, version, onChange }: { callers: Caller[]; vers
                 <button className="ca-name" onClick={() => setViewing(r.id)}>{r.business_name}</button>
                 <span className="ca-muted">
                   {[r.category, r.town, r.phone].filter(Boolean).join(" · ")}
-                  {r.score !== null ? ` · score ${r.score}` : ""} · {one(r.callers)?.name ?? "unassigned"} · {STATUS_LABEL[r.status] ?? r.status}
+                  {r.score !== null ? ` · score ${r.score}` : ""} · {one(r.callers)?.name ?? "shared"} · {STATUS_LABEL[r.status] ?? r.status}
                   {r.status === "callback" && r.callback_at ? ` (${when(r.callback_at)})` : ""}
                 </span>
                 <span className={`ca-pill ${r.screening}`}>
@@ -664,7 +661,7 @@ function AssignSheet({ request, callers, onClose, onDone }: { request: AssignReq
     onDone();
   };
 
-  const target = request.kind === "move" ? (request.to ? callers.find((c) => c.id === request.to)?.name ?? "that caller" : "Unassigned") : "";
+  const target = request.kind === "move" ? (request.to ? callers.find((c) => c.id === request.to)?.name ?? "that caller" : "the shared list") : "";
   const pickedNames = callers.filter((c) => picked.has(c.id)).map((c) => c.name);
   const title = result
     ? "Done"
@@ -875,7 +872,7 @@ function ProspectSheet({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
             </div>
             <div className="ca-facts">
-              <span>With <b>{one(p.callers)?.name ?? "nobody (unassigned)"}</b></span>
+              <span>With <b>{one(p.callers)?.name ?? "every caller (shared)"}</b></span>
               <span>Status <b>{STATUS_LABEL[p.status] ?? p.status}</b>{p.status === "callback" && p.callback_at ? ` · ${when(p.callback_at)}` : ""}</span>
               <span>{plural(p.call_count, "call")}{p.last_called_at ? `, last ${when(p.last_called_at)}` : ""}</span>
               {p.score !== null && <span>Score <b>{p.score}</b>{p.tier ? ` · ${TIER_LABEL[p.tier]}` : ""}</span>}
@@ -947,7 +944,7 @@ function ProspectSheet({ id, onClose }: { id: string; onClose: () => void }) {
                 <ul className="ca-history">
                   {data.moves.map((m) => (
                     <li key={m.id}>
-                      {m.from_caller_name ?? "Unassigned"} → <b>{m.to_caller_name ?? "Unassigned"}</b> · {m.kind === "split" ? "split" : "moved"} by {m.moved_by} · {when(m.created_at)}
+                      {m.from_caller_name ?? "Shared"} → <b>{m.to_caller_name ?? "Shared"}</b> · {m.kind === "split" ? "split" : "moved"} by {m.moved_by} · {when(m.created_at)}
                       {m.had_callback && <span className="ca-muted"> · callback went with it</span>}
                     </li>
                   ))}

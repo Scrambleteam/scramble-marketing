@@ -37,6 +37,8 @@ interface Prospect {
   callback_at: string | null;
   last_called_at: string | null;
   call_count: number;
+  shared: boolean;
+  activity: { outcome: string; note: string | null; callback_at: string | null; at: string; by: string; mine: boolean }[];
 }
 interface Me {
   caller: { name: string };
@@ -186,6 +188,22 @@ function CallerHome({ onOff }: { onOff: () => void }) {
       live = false;
     };
   }, [version, onOff]);
+
+  // Shared list: pick up what the rest of the team logs, every 30 seconds
+  // while the app is open and straight away when the phone comes back to it
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    const timer = setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [reload]);
 
   useEffect(() => {
     if (!toast) return;
@@ -338,6 +356,14 @@ function CallerRules() {
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
 
+const ACTIVITY_LABEL: Record<string, string> = {
+  no_answer: "No answer",
+  not_interested: "Not interested",
+  callback: "Callback",
+  booked: "Booked a call",
+  dnc: "Do not call",
+};
+
 function ProspectCard({
   p,
   busy,
@@ -375,6 +401,18 @@ function ProspectCard({
         {p.status === "callback" && p.callback_at && <span className="ta-chip late">Call back {when(p.callback_at)}</span>}
         {p.status === "no_answer" && <span className="ta-chip">No answer ×{p.call_count}</span>}
       </div>
+
+      {p.activity.length > 0 && (
+        <ul className="cc-activity" aria-label="Team activity">
+          {p.activity.map((a, i) => (
+            <li key={i}>
+              <b>{a.mine ? "You" : a.by}</b>: {ACTIVITY_LABEL[a.outcome] ?? a.outcome} · {when(a.at)}
+              {a.outcome === "callback" && a.callback_at ? ` (call back ${when(a.callback_at)})` : ""}
+              {a.note && <span className="cc-activity-note">“{a.note}”</span>}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <section className="cc-prep" aria-label="Call prep">
         <h4>Call prep</h4>
@@ -598,6 +636,9 @@ const callerStyles = `
   .cc-outcomes button:active { background: #e3eeff; }
   .cc-outcomes button:disabled { opacity: 0.5; }
   .cc-dnc { align-self: flex-start; color: #a12c1f; font-size: 13px; padding: 6px 0; }
+  .cc-activity { list-style: none; margin: 0; padding: 8px 10px; background: #f3f7fd; border-radius: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #33445c; }
+  .cc-activity b { color: #16243a; }
+  .cc-activity-note { display: block; color: #5a6b82; margin-top: 1px; overflow-wrap: anywhere; }
   .cc-dnc-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: #a12c1f; }
   .ta-link.danger { color: #c0392b; }
   .cc-tps { background: #fff8e8; border-radius: 12px; padding: 10px 12px; }

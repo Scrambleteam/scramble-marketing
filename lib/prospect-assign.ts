@@ -108,7 +108,7 @@ export interface Preview {
  */
 export function previewMoves(rows: AssignRow[], moves: Move[], callers: CallerRef[], kind: "move" | "split"): Preview {
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const nameOf = (id: string | null) => (id ? callers.find((c) => c.id === id)?.name ?? "Unknown caller" : "Unassigned");
+  const nameOf = (id: string | null) => (id ? callers.find((c) => c.id === id)?.name ?? "Unknown caller" : "Shared (all callers)");
   const after = new Map(rows.map((r) => [r.id, r.assigned_caller_id]));
   let moving = 0;
   let unchanged = 0;
