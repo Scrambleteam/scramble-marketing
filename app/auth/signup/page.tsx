@@ -39,9 +39,10 @@ function SignupInner() {
       const authUserId = authData.user?.id;
 
       // 2. Create the scramble_users profile via API (uses service role)
+      const token = authData.session?.access_token;
       const res = await fetch("/api/scramble/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           authUserId,
           email,
@@ -50,30 +51,17 @@ function SignupInner() {
         }),
       });
 
-      if (!res.ok) {
-        const data = await res.json();
+      // 3. The server checks this is really the new login, then returns a
+      // Stripe Checkout link for the chosen plan (7-day trial, card up front).
+      // Stripe redirects to /onboarding on success.
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.checkoutUrl) {
         setError(data.error || "Failed to create account");
         setLoading(false);
         return;
       }
 
-      // 3. Kick off Stripe Checkout for the selected plan (7-day trial,
-      // card collected up front). Stripe redirects to /onboarding on success.
-      const checkoutRes = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, tier: tierKey }),
-      });
-
-      const checkoutData = await checkoutRes.json();
-
-      if (!checkoutRes.ok || !checkoutData.url) {
-        setError(checkoutData.error || "Failed to start checkout. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      window.location.assign(checkoutData.url);
+      window.location.assign(data.checkoutUrl);
     } catch (err) {
       console.error(err);
       setError("Something went wrong. Please try again.");

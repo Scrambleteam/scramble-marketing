@@ -2,10 +2,9 @@
 // Pastel blue + white + gold, Plus Jakarta Sans, 3D feel.
 
 export const SCRAMBLE_THEME = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
   .sc-root {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-jakarta), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     min-height: 100vh;
     background:
       radial-gradient(ellipse 80% 50% at 50% 0%, rgba(122, 178, 255, 0.22) 0%, transparent 60%),

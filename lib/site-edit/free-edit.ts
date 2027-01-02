@@ -74,7 +74,7 @@ export async function planFeedback(
   siteFiles: { path: string; title: string | null }[]
 ): Promise<{ plan: Plan; inputTokens: number; outputTokens: number }> {
   const list = siteFiles.slice(0, 120).map((f) => `- ${f.path}${f.title ? ` (title: ${f.title})` : ""}`).join("\n");
-  const { data, inputTokens, outputTokens } = await callJson<{ revise_items: boolean; files: PlannedFile[] }>({
+  const { data, inputTokens, outputTokens } = await callJson<{ revise_items: boolean; files: PlannedFile[] }>({ source: "site_edit_plan",
     model,
     effort: "low",
     maxTokens: 1500,
@@ -100,7 +100,7 @@ export async function proposeEdits(
 ): Promise<{ edits: FileEdit[]; cannotDo: string; inputTokens: number; outputTokens: number } | { error: string }> {
   if (file.text.length > MAX_FILE_CHARS) return { error: `${file.path} is too large to edit safely` };
   const ctx = context.map((c) => `--- ${c.path} (for reference only; do not edit) ---\n${c.text.slice(0, 20_000)}`).join("\n\n");
-  const { data, inputTokens, outputTokens } = await callJson<{ edits: FileEdit[]; cannot_do: string }>({
+  const { data, inputTokens, outputTokens } = await callJson<{ edits: FileEdit[]; cannot_do: string }>({ source: "site_edit_write",
     model,
     effort: "medium",
     maxTokens: 8000,

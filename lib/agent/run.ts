@@ -10,6 +10,7 @@ import { createAdminSupabaseClient } from "../supabase";
 import { AGENT_MODELS, AgentModel, DEFAULT_MODEL, costUsd } from "./models";
 import { OUTPUT_SCHEMAS, PROMPT_VERSION, SYSTEM_PROMPT, TaskType, buildInput, buildMessage } from "./tasks";
 import { isClientPaused, PAUSED_MESSAGE } from "@/lib/client-accounts";
+import { ledgerSpentThisMonth, recordUsage } from "./ledger";
 
 export const MONTHLY_BUDGET_USD = Number(process.env.AGENT_MONTHLY_BUDGET_USD) || 25;
 
@@ -17,19 +18,12 @@ export function agentConfigured(): boolean {
   return !!process.env.ANTHROPIC_API_KEY?.trim();
 }
 
+/**
+ * This month's AI spend, from the append-only ledger (lib/agent/ledger.ts).
+ * Fails closed: if it can't be read, it reports Infinity and new AI work is refused.
+ */
 export async function spentThisMonth(): Promise<number> {
-  const start = new Date();
-  start.setUTCDate(1);
-  start.setUTCHours(0, 0, 0, 0);
-  const supabase = createAdminSupabaseClient();
-  const [{ data }, { data: fb }, { data: bl }, { data: mr }] = await Promise.all([
-    supabase.from("agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
-    supabase.from("agent_feedback").select("cost_usd").gte("created_at", start.toISOString()),
-    supabase.from("backlink_agent_runs").select("cost_usd").gte("created_at", start.toISOString()),
-    // A redraft replaces the report's cost, so only the latest draft per report is counted here
-    supabase.from("monthly_reports").select("cost_usd").gte("generated_at", start.toISOString()),
-  ]);
-  return [...(data ?? []), ...(fb ?? []), ...(bl ?? []), ...(mr ?? [])].reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+  return ledgerSpentThisMonth();
 }
 
 export interface AgentRunRow {
@@ -107,6 +101,8 @@ export async function startAgentTask(
       ...(supportsFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     });
 
+    // Counted straight away, so a failed parse or a cut-off answer still counts towards the budget
+    await recordUsage({ source: `agent_run:${task}`, model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, ref: row.id });
     if (response.stop_reason === "refusal") throw new Error("Claude declined this request.");
     if (response.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try again with fewer pages.");
     const text = response.content.find((b) => b.type === "text");

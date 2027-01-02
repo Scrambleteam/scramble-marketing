@@ -17,6 +17,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createAdminSupabaseClient } from "../supabase";
 import { logActivity, short } from "../activity";
 import { callJson } from "../agent/call";
+import { recordUsage } from "../agent/ledger";
 import { AgentModel, costUsd } from "../agent/models";
 import { MONTHLY_BUDGET_USD, agentConfigured, spentThisMonth } from "../agent/run";
 import { auditFetch } from "../site-audit/fetch";
@@ -221,6 +222,14 @@ async function research(supabase: Supabase, clientId: string, runId: string, ctx
       inputTokens += response.usage.input_tokens;
       outputTokens += response.usage.output_tokens;
       searches += response.usage.server_tool_use?.web_search_requests ?? 0;
+      await recordUsage({
+        source: "backlink_research",
+        model: RESEARCH_MODEL,
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+        extraUsd: (response.usage.server_tool_use?.web_search_requests ?? 0) * SEARCH_COST_USD,
+        ref: runId,
+      });
       if (response.stop_reason === "refusal") throw new Error("Claude declined this request.");
 
       const call = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "save_prospects");
@@ -361,7 +370,7 @@ export async function draftPitch(clientId: string, prospectId: string, by: strin
     .single();
 
   try {
-    const { data, inputTokens, outputTokens } = await callJson<{ subject: string; body: string }>({
+    const { data, inputTokens, outputTokens } = await callJson<{ subject: string; body: string }>({ source: "outreach_draft",
       model: DRAFT_MODEL,
       system: DRAFT_SYSTEM,
       schema: DRAFT_SCHEMA,

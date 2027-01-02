@@ -137,7 +137,7 @@ export async function deletePreview(clientId: string): Promise<DeletePreview | n
   const head = { count: "exact" as const, head: true };
   const byClient = (t: string) => count(supabase.from(t).select("*", head).eq("scramble_user_id", c.id));
 
-  const [cascades, tasks, weekly, daily, meta, google, commissions, prospects] = await Promise.all([
+  const [cascades, tasks, weekly, daily, meta, google, commissions, prospects, enquiries] = await Promise.all([
     Promise.all(CASCADE_TABLES.map(async ([t, label]) => ({ label, count: await byClient(t) }))),
     byClient("team_tasks"),
     count(supabase.from("weekly_reports").select("*", head).eq("client_email", c.email)),
@@ -146,6 +146,7 @@ export async function deletePreview(clientId: string): Promise<DeletePreview | n
     count(supabase.from("google_oauth_connections").select("*", head).in("client_id", [c.email, c.id])),
     byClient("caller_commissions"),
     byClient("caller_prospects"),
+    count(supabase.from("enquiries").select("*", head).ilike("email", c.email.replace(/[\\%_]/g, (ch) => `\\${ch}`))),
   ]);
 
   const removes = [
@@ -156,6 +157,7 @@ export async function deletePreview(clientId: string): Promise<DeletePreview | n
     { label: "Daily metrics", count: daily },
     { label: "Stored Meta connection", count: meta },
     { label: "Stored Google connection", count: google },
+    { label: "Contact-form enquiries from their email", count: enquiries },
     { label: "Portal login", count: c.auth_user_id ? 1 : 0 },
   ].filter((r) => r.count > 0);
 
@@ -205,6 +207,8 @@ export async function deleteClient(clientId: string, confirmName: string, actor:
     ["google_oauth_connections", supabase.from("google_oauth_connections").delete({ count: "exact" }).in("client_id", [c.email, c.id])],
     ["weekly_reports", supabase.from("weekly_reports").delete({ count: "exact" }).eq("client_email", c.email)],
     ["daily_metrics", supabase.from("daily_metrics").delete({ count: "exact" }).eq("client_email", c.email)],
+    // Their own contact-form enquiries: a deletion request covers those too
+    ["enquiries", supabase.from("enquiries").delete({ count: "exact" }).ilike("email", c.email.replace(/[\\%_]/g, (ch) => `\\${ch}`))],
   ];
   for (const [table, step] of steps) {
     const { error, count: n } = await step;

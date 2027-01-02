@@ -121,7 +121,7 @@ export async function reviseChange(runId: string, by: string, feedback: string):
         `You proposed new ${kind}s for these pages. A member of the team (${by}) has reviewed them and given this feedback:\n\n"${text}"\n\nRevise your proposals to follow the feedback. Change only the items the feedback applies to, and keep the others exactly as they are (changed: false, with the same text). Keep every rule from before (honest, British English, within the length limits, no keyword stuffing). Each note says in one short sentence what you changed or why you didn't. Return one entry per item, numbered as below.`,
         blocks.join("\n\n"),
       ].join("\n\n");
-      const revised = await callJson<{ items: { number: number; changed: boolean; text: string; note: string }[] }>({ model, system: SYSTEM_PROMPT, prompt, schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 6000 });
+      const revised = await callJson<{ items: { number: number; changed: boolean; text: string; note: string }[] }>({ source: "site_edit_revise", model, system: SYSTEM_PROMPT, prompt, schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 6000 });
       inputTokens += revised.inputTokens;
       outputTokens += revised.outputTokens;
       for (const p of revised.data.items) {

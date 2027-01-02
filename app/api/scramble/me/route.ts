@@ -68,13 +68,19 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Whitelist updatable fields
-    const allowed: Record<string, any> = {};
-    if ("company_name" in updates) allowed.company_name = updates.company_name;
-    if ("tier" in updates) allowed.tier = updates.tier;
-    if ("services" in updates) allowed.services = updates.services;
-    if ("onboarding_complete" in updates) allowed.onboarding_complete = updates.onboarding_complete;
+    // tier and services are billing: only Stripe (webhook) and admins set them
+    const allowed: Record<string, string | boolean | null> = {};
+    if ("company_name" in updates) {
+      const name = String(updates.company_name ?? "").trim();
+      if (!name || name.length > 200) return NextResponse.json({ error: "Company name must be 1–200 characters" }, { status: 400 });
+      allowed.company_name = name;
+    }
+    if ("onboarding_complete" in updates) allowed.onboarding_complete = updates.onboarding_complete === true;
     // meta_connected is set by admins when they assign the client's Meta ad account
-    if ("website_domain" in updates) allowed.website_domain = updates.website_domain;
+    if ("website_domain" in updates) {
+      const domain = updates.website_domain == null ? null : String(updates.website_domain).trim().slice(0, 253) || null;
+      allowed.website_domain = domain;
+    }
     // site_url, analytics_property_id, ads_customer_id and google_connected are
     // set by admins only (/api/admin/clients/[id]). They decide which data the
     // agency Google connection reads for this client, so a client must never
@@ -91,7 +97,7 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       console.error("[scramble me PATCH]", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Couldn't save your changes" }, { status: 500 });
     }
 
     return NextResponse.json({ ok: true, user: data });
