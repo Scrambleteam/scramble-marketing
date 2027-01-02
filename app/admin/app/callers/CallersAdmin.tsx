@@ -154,6 +154,7 @@ function Manage() {
             <BookingsCard bookings={data.bookings} />
             <CommissionsCard commissions={data.commissions} callers={data.callers} onChange={reload} />
             <ActivityCard activity={data.activity} />
+            <DoNotContactCard onChange={reload} />
           </>
         )}
       </main>
@@ -1008,6 +1009,78 @@ function WindowsCard({ windows, onChange }: { windows: Overview["windows"]; onCh
   );
 }
 
+// ─── Do-not-contact list ────────────────────────────────────────────────────
+
+interface DncEntry { id: string; created_at: string; phone_norm: string | null; domain: string | null; email: string | null; business_name: string | null; reason: string; added_by: string }
+
+function DoNotContactCard({ onChange }: { onChange: () => void }) {
+  const [entries, setEntries] = useState<DncEntry[] | null>(null);
+  const [form, setForm] = useState({ businessName: "", phone: "", website: "", email: "", reason: "" });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    authFetch("/api/admin/do-not-contact")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { entries: DncEntry[] }) => live && setEntries(d.entries))
+      .catch(() => live && setMessage("Couldn’t load the do-not-contact list."));
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  const add = async () => {
+    setBusy(true);
+    setMessage("");
+    const res = await authFetch("/api/admin/do-not-contact", { method: "POST", body: JSON.stringify(form) });
+    const d = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMessage(d.error || "Couldn’t add it.");
+    setForm({ businessName: "", phone: "", website: "", email: "", reason: "" });
+    setMessage("✓ Added. Any matching prospect is now do-not-call, and outreach to that website is blocked.");
+    setVersion((v) => v + 1);
+    onChange();
+  };
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  return (
+    <section className="ta-card">
+      <h2 className="ta-card-title">Do-not-contact list</h2>
+      <p className="ta-note">
+        Anyone who has asked not to be contacted. It stays even if a prospect is deleted or imported again, and every call list and outreach draft checks it. Callers choosing “Don’t call again” add to it automatically.
+      </p>
+      <div className="ca-dnc-form">
+        <input className="ta-input" placeholder="Business name (optional)" value={form.businessName} onChange={set("businessName")} maxLength={200} />
+        <input className="ta-input" placeholder="Phone" value={form.phone} onChange={set("phone")} maxLength={40} inputMode="tel" />
+        <input className="ta-input" placeholder="Website" value={form.website} onChange={set("website")} maxLength={300} />
+        <input className="ta-input" placeholder="Email" value={form.email} onChange={set("email")} maxLength={320} type="email" />
+        <input className="ta-input" placeholder="Why (e.g. asked by phone on 2 Jan)" value={form.reason} onChange={set("reason")} maxLength={300} />
+      </div>
+      <div className="ta-card-actions">
+        <button className="ta-btn primary" disabled={busy} onClick={add}>{busy ? "Adding…" : "Add to the list"}</button>
+      </div>
+      {message && <p className="ta-note" aria-live="polite">{message}</p>}
+      {entries && (
+        entries.length === 0 ? (
+          <p className="ta-muted">Nobody on the list yet.</p>
+        ) : (
+          <ul className="ca-dnc-list">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <strong>{e.business_name || e.domain || e.phone_norm || e.email}</strong>
+                <span>{[e.phone_norm, e.domain, e.email].filter(Boolean).join(" · ")}</span>
+                <span className="ta-muted">{e.reason} · {e.added_by} · {new Date(e.created_at).toLocaleDateString("en-GB")}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </section>
+  );
+}
+
 // ─── Upcoming discovery calls ───────────────────────────────────────────────
 
 function BookingsCard({ bookings }: { bookings: Booking[] }) {
@@ -1203,6 +1276,10 @@ const adminStyles = `
   .ca-details summary { font-size: 14px; font-weight: 700; color: #2d7fe0; cursor: pointer; }
   .ca-file { padding-top: 12px; }
   .ca-window { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
+  .ca-dnc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .ca-dnc-form input:last-child { grid-column: 1 / -1; }
+  .ca-dnc-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+  .ca-dnc-list li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.06); overflow-wrap: anywhere; }
   .ca-window .ta-input { padding: 0 8px; min-height: 44px; font-size: 15px; }
   .ca-row { border-bottom: 1px solid rgba(122,178,255,0.18); padding-bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; align-items: flex-start; }
   .ca-row:last-child { border-bottom: none; }

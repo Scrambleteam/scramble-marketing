@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getAuthenticatedUser, unauthorizedResponse } from '@/lib/api-auth'
+
+import { META_OAUTH_STATE_COOKIE } from '@/lib/meta-oauth'
 
 /**
  * POST /api/auth/meta/initiate
@@ -7,22 +10,26 @@ import { NextRequest, NextResponse } from 'next/server'
  * can pull Ads Manager performance data automatically. Mirrors
  * /api/auth/google/initiate in shape.
  *
- * Body:
- *   clientId: string — the client's ID (their account email) in Scramble
+ * Signed-in clients only, for their own account. A random state is stored in
+ * an httpOnly cookie and checked in the callback, so a connection can only
+ * be completed by the person who started it.
+ *
+ * Body (optional, kept for compatibility):
+ *   clientId: string — must be the signed-in user's own email
  *
  * Returns:
  *   { authUrl: string } — redirect the user to this URL
  */
 export async function POST(request: NextRequest) {
   try {
-    const { clientId } = await request.json()
-
-    if (!clientId) {
-      return NextResponse.json(
-        { error: 'clientId is required' },
-        { status: 400 }
-      )
+    const user = await getAuthenticatedUser(request)
+    if (!user?.email) return unauthorizedResponse()
+    const { clientId } = await request.json().catch(() => ({}))
+    const email = user.email.toLowerCase()
+    if (clientId && String(clientId).toLowerCase() !== email) {
+      return NextResponse.json({ error: 'You can only connect Meta to your own account' }, { status: 403 })
     }
+    const nonce = crypto.randomUUID()
 
     const appId = process.env.META_APP_ID
     const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/meta/callback`
@@ -49,12 +56,20 @@ export async function POST(request: NextRequest) {
       redirect_uri: redirectUri,
       response_type: 'code',
       scope: scopes,
-      state: encodeURIComponent(clientId), // pass clientId as state for security
+      state: nonce,
     })
 
     const authUrl = `https://www.facebook.com/v26.0/dialog/oauth?${params.toString()}`
 
-    return NextResponse.json({ authUrl })
+    const response = NextResponse.json({ authUrl })
+    response.cookies.set(META_OAUTH_STATE_COOKIE, JSON.stringify({ nonce, email }), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/api/auth/meta',
+      maxAge: 600,
+    })
+    return response
   } catch (error) {
     console.error('[Meta OAuth initiate]', error)
     return NextResponse.json(

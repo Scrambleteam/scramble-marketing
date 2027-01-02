@@ -1,54 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStripe, priceIdForTier } from "@/lib/stripe";
+import { createCheckoutSession, ACTIVE_SUBSCRIPTION_STATUSES } from "@/lib/stripe";
 import { TierKey } from "@/lib/tiers";
+import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/api-auth";
+import { createAdminSupabaseClient } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 
+const VALID_TIERS: TierKey[] = ["seo", "ads", "full"];
+
 /**
- * POST /api/stripe/checkout
- * Creates a Stripe Checkout Session for a subscription and returns its URL.
- *
- * Body: { email, tier }
+ * POST /api/stripe/checkout   Body: { tier }
+ * Signed-in clients only: starts Stripe Checkout for the signed-in user's own
+ * email (any email in the body is ignored). New sign-ups get their checkout
+ * link from /api/scramble/signup instead.
  */
 export async function POST(request: NextRequest) {
   try {
-    const { email, tier } = await request.json();
+    const user = await getAuthenticatedUser(request);
+    if (!user?.email) return unauthorizedResponse();
+    const { tier } = await request.json().catch(() => ({}));
+    if (!VALID_TIERS.includes(tier)) return NextResponse.json({ error: "Please choose a plan." }, { status: 400 });
 
-    if (!email || !tier) {
-      return NextResponse.json({ error: "email and tier are required" }, { status: 400 });
-    }
-
-    const validTiers: TierKey[] = ["seo", "ads", "full"];
-    if (!validTiers.includes(tier)) {
-      return NextResponse.json({ error: "Invalid tier" }, { status: 400 });
+    const supabase = createAdminSupabaseClient();
+    const { data: profile, error } = await supabase
+      .from("scramble_users")
+      .select("id, subscription_status")
+      .eq("auth_user_id", user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!profile) return NextResponse.json({ error: "We couldn't find a client account for this login." }, { status: 404 });
+    if (profile.subscription_status && ACTIVE_SUBSCRIPTION_STATUSES.includes(profile.subscription_status)) {
+      return NextResponse.json({ error: "You already have an active plan. You can change it from Billing in your dashboard settings." }, { status: 409 });
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
-    const stripe = getStripe();
-
-    const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      payment_method_types: ["card"],
-      customer_email: email,
-      client_reference_id: email,
-      line_items: [{ price: priceIdForTier(tier as TierKey), quantity: 1 }],
-      subscription_data: {
-        trial_period_days: 7,
-        metadata: { email, tier },
-      },
-      metadata: { email, tier },
-      allow_promotion_codes: true,
-      success_url: `${appUrl}/onboarding?email=${encodeURIComponent(email)}&checkout=success`,
-      cancel_url: `${appUrl}/auth/signup?tier=${tier}&checkout=cancelled`,
-    });
-
-    if (!session.url) {
-      return NextResponse.json({ error: "Failed to create checkout session" }, { status: 500 });
-    }
-
-    return NextResponse.json({ url: session.url });
+    const url = await createCheckoutSession(user.email.toLowerCase(), tier as TierKey, appUrl);
+    return NextResponse.json({ url });
   } catch (err) {
     console.error("[stripe checkout]", err);
-    return NextResponse.json({ error: "Internal error creating checkout session" }, { status: 500 });
+    return NextResponse.json({ error: "We couldn't open the payment page. Please try again." }, { status: 500 });
   }
 }

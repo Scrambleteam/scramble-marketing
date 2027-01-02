@@ -75,6 +75,30 @@ function ManageClients() {
     };
   }, [version]);
 
+  // A data request (right of access): everything held about this client, as one file
+  const downloadData = async (r: Row) => {
+    setBusy(r.id);
+    setError("");
+    try {
+      const res = await authFetch(`/api/admin/client-accounts/${r.id}/export`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || "Couldn’t download the data.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "client-data.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn’t download the data.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const act = async (row: Row, action: "pause" | "resume" | "invite") => {
     if (action === "pause" && !confirm(`Pause ${row.company_name}? Their data is kept, but they can’t use the portal and agents, reports and scheduled checks skip them until you resume.`)) return;
     if (action === "invite" && !confirm(`${row.has_login ? "Send a fresh portal invite" : "Email a portal invite"} to ${row.email}?${row.has_login ? " The old link will stop working." : ""}`)) return;
@@ -143,6 +167,7 @@ function ManageClients() {
                   ) : (
                     <button className="mc-btn" disabled={busy === r.id} onClick={() => act(r, "pause")}>Pause</button>
                   )}
+                  <button className="mc-btn" disabled={busy === r.id} onClick={() => downloadData(r)}>Download data</button>
                   <button className="mc-btn danger" disabled={busy === r.id} onClick={() => setDeleting(r)}>Delete</button>
                 </div>
               </li>

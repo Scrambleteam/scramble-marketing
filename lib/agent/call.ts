@@ -6,6 +6,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { AgentModel } from "./models";
+import { recordUsage } from "./ledger";
 
 export interface JsonCall {
   model: AgentModel;
@@ -14,6 +15,10 @@ export interface JsonCall {
   schema: Record<string, unknown>;
   effort?: "low" | "medium";
   maxTokens?: number;
+  /** What the call is for, in the spend ledger (e.g. "report_draft") */
+  source?: string;
+  /** A run/report id, for reference in the ledger */
+  ref?: string;
 }
 
 export async function callJson<T>(opts: JsonCall): Promise<{ data: T; inputTokens: number; outputTokens: number }> {
@@ -28,6 +33,8 @@ export async function callJson<T>(opts: JsonCall): Promise<{ data: T; inputToken
       messages: [{ role: "user", content: opts.prompt }],
       ...(supportsFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     });
+    // Counted straight away, so a failed parse or a cut-off answer still counts towards the budget
+    await recordUsage({ source: opts.source ?? "agent_call", model: opts.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, ref: opts.ref });
     if (response.stop_reason === "refusal") throw new Error("Claude declined this request.");
     if (response.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try a smaller request.");
     const block = response.content.find((b) => b.type === "text");

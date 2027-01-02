@@ -342,7 +342,7 @@ async function draftContent(clientName: string, data: ReportData, facts: ReportF
     .filter((l) => l !== "")
     .join("\n");
 
-  const { data: out, inputTokens, outputTokens } = await callJson<ReportContent>({ model: MODEL, system: SYSTEM, prompt, schema: CONTENT_SCHEMA, maxTokens: 6000 });
+  const { data: out, inputTokens, outputTokens } = await callJson<ReportContent>({ source: "report_draft", model: MODEL, system: SYSTEM, prompt, schema: CONTENT_SCHEMA, maxTokens: 6000 });
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 400)).slice(0, n) : []);
   const content: ReportContent = {
     headline: String(out.headline ?? "").trim().slice(0, 140),

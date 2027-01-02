@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, FormEvent } from "react";
+import { useRef, useState, FormEvent } from "react";
 import { SCRAMBLE_THEME } from "@/lib/scramble-theme";
 import { PublicNav, PublicFooter, PUBLIC_CHROME_STYLES } from "@/components/PublicSiteChrome";
 import { EnquiryErrors, EnquiryInput, validateEnquiry } from "@/lib/enquiry";
@@ -21,6 +21,9 @@ export default function ContactPage() {
   const [submitError, setSubmitError] = useState("");
   const [loading, setLoading] = useState(false);
   const [submittedName, setSubmittedName] = useState<string | null>(null);
+  // Bot checks: a hidden field people never see, and when the form was opened
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const [openedAt] = useState(() => Date.now());
 
   const update = <K extends keyof EnquiryInput>(key: K, value: EnquiryInput[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -50,7 +53,7 @@ export default function ContactPage() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(trimmed),
+        body: JSON.stringify({ ...trimmed, company_url: honeypotRef.current?.value ?? "", started_at: openedAt }),
       });
       const json = await res.json().catch(() => null);
 
@@ -100,6 +103,10 @@ export default function ContactPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate>
+                <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
+                  <label htmlFor="company_url">Leave this empty</label>
+                  <input ref={honeypotRef} id="company_url" name="company_url" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+                </div>
                 <Field label="Name" required error={errors.name}>
                   <input
                     id="name"

@@ -36,3 +36,28 @@ export function priceIdForTier(tier: TierKey): string {
 
 // Statuses that should count as "the client has active access".
 export const ACTIVE_SUBSCRIPTION_STATUSES: readonly string[] = ['active', 'trialing']
+
+// One place that starts Stripe Checkout for a plan, so sign-up and
+// re-subscribing use exactly the same settings (7-day trial, card up front).
+// Only call this for an email the server has already verified belongs to
+// the person asking.
+export async function createCheckoutSession(email: string, tier: TierKey, appUrl: string): Promise<string> {
+  const stripe = getStripe()
+  const session = await stripe.checkout.sessions.create({
+    mode: 'subscription',
+    payment_method_types: ['card'],
+    customer_email: email,
+    client_reference_id: email,
+    line_items: [{ price: priceIdForTier(tier), quantity: 1 }],
+    subscription_data: {
+      trial_period_days: 7,
+      metadata: { email, tier },
+    },
+    metadata: { email, tier },
+    allow_promotion_codes: true,
+    success_url: `${appUrl}/onboarding?email=${encodeURIComponent(email)}&checkout=success`,
+    cancel_url: `${appUrl}/auth/signup?tier=${tier}&checkout=cancelled`,
+  })
+  if (!session.url) throw new Error('Stripe returned no checkout URL')
+  return session.url
+}

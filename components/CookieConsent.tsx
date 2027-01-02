@@ -64,7 +64,6 @@ export default function CookieConsent() {
 }
 
 const cookieConsentStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
   .cookie-banner {
     position: fixed;
@@ -76,7 +75,7 @@ const cookieConsentStyles = `
     transform: translateY(100%);
     opacity: 0;
     transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-jakarta), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   .cookie-banner-visible {

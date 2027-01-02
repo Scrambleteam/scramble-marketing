@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminSupabaseClient } from '@/lib/supabase'
+import { META_OAUTH_STATE_COOKIE } from '@/lib/meta-oauth'
 
 const GRAPH_API_VERSION = 'v26.0'
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`
@@ -17,7 +18,7 @@ const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`
  *
  * Query params:
  *   code: string — authorization code from Meta
- *   state: string — clientId (passed during initiate)
+ *   state: string — random value, must match the cookie set by initiate
  *   error?: string — if present, OAuth was denied
  */
 export async function GET(request: NextRequest) {
@@ -39,7 +40,19 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const clientId = decodeURIComponent(state)
+    // Only a flow started by this browser's signed-in client can finish
+    let started: { nonce?: string; email?: string } = {}
+    try {
+      started = JSON.parse(request.cookies.get(META_OAUTH_STATE_COOKIE)?.value || '{}')
+    } catch {
+      started = {}
+    }
+    if (!started.nonce || !started.email || state !== started.nonce) {
+      return NextResponse.redirect(
+        `${process.env.NEXT_PUBLIC_APP_URL}/onboarding?meta_error=invalid_state`
+      )
+    }
+    const clientId = started.email
 
     const shortLived = await exchangeCodeForShortLivedToken(code)
     if (!shortLived) {
